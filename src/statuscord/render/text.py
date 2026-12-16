@@ -137,8 +137,10 @@ def format_clock(ms: int) -> str:
     return f"{minutes}:{secs:02d}"
 
 
-def format_date(value: datetime) -> str:
+def format_date(value: datetime, *, lang: str = "en") -> str:
     """``Dec 16, 2015`` — the format Discord uses for "Member Since"."""
+    if lang in ("zh-TW", "ja"):
+        return f"{value.year}年{value.month}月{value.day}日"
     return f"{value.strftime('%b')} {value.day}, {value.year}"
 
 

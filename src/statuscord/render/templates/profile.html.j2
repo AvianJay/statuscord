@@ -13,17 +13,18 @@
 <div class="sc-page-bg" style="--sc-page-accent:{{ page_accent }}" aria-hidden="true"></div>
 <header class="sc-topbar">
   <a class="sc-brand" href="/">{{ logo }}<span>Statuscord</span></a>
-  <nav><a href="/studio">Create yours</a></nav>
+  <nav><a href="/studio">{{ t('nav.create') }}</a></nav>
+  {% include "_language.html.j2" %}
 </header>
 <main class="sc-main">
   <div class="sc-root sc-live" data-sc-live="1" data-user-id="{{ vm.user_id }}" data-ws-url="{{ live.ws_url }}" data-fragment-url="{{ live.fragment_url }}">{{ card_html }}</div>
-  <aside class="sc-share" aria-label="Embed this profile">
-    <h2>Use this presence</h2>
+  <aside class="sc-share" aria-label="{{ t('profile.embed') }}">
+    <h2>{{ t('profile.share') }}</h2>
     <ul>
-      <li><a href="{{ links.embed }}">Live embed</a><span>iframe, updates in real time</span></li>
-      <li><a href="{{ links.card_svg }}">SVG card</a><span>for GitHub READMEs</span></li>
-      <li><a href="{{ links.badge_svg }}">Status badge</a><span>shields-style SVG</span></li>
-      <li><a href="{{ links.api }}">JSON API</a><span>Lanyard-compatible</span></li>
+      <li><a href="{{ links.embed }}">{{ t('profile.live') }}</a><span>{{ t('profile.iframe') }}</span></li>
+      <li><a href="{{ links.card_svg }}">{{ t('profile.svg') }}</a><span>{{ t('profile.github') }}</span></li>
+      <li><a href="{{ links.badge_svg }}">{{ t('profile.badge') }}</a><span>{{ t('profile.shields') }}</span></li>
+      <li><a href="{{ links.api }}">JSON API</a><span>{{ t('profile.compatible') }}</span></li>
     </ul>
   </aside>
 </main>

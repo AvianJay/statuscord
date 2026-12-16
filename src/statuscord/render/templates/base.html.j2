@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ t.lang }}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -9,7 +9,8 @@
 <link rel="icon" href="{{ static_url('favicon.svg') }}" type="image/svg+xml" />
 {% block head %}{% endblock %}
 </head>
-<body class="{% block body_class %}sc-page{% endblock %}">
+<body class="{% block body_class %}sc-page{% endblock %}"{% if live is defined %}
+  data-sc-unavailable="{{ t('notfound.unavailable') }} · Statuscord" data-sc-private="{{ t('notfound.embed') }}"{% endif %}>
 {% block body %}{% endblock %}
 </body>
 </html>

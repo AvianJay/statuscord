@@ -302,3 +302,9 @@ def test_png_with_chromium(png_client):
     assert res.content.startswith(b"\x89PNG\r\n\x1a\n")
     assert int.from_bytes(res.content[16:20], "big") == 600
     assert int.from_bytes(res.content[20:24], "big") > 600
+    for lang in ("zh-TW", "ja"):
+        url = f"/card/{USER_ID}.png?lang={lang}"
+        assert url in client.get(f"/@phin?lang={lang}").text.split("</head>")[0]
+        localized = client.get(url)
+        assert localized.headers["content-language"] == lang
+        assert localized.content.startswith(b"\x89PNG") and localized.content != res.content

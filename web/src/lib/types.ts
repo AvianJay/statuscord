@@ -68,7 +68,7 @@ export interface Links {
 export interface DeclarableBadge {
 	id: string;
 	name: string;
-	family: string;
+	family: string | null;
 	icon_url: string | null;
 }
 

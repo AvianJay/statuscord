@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { api } from '#lib/api.js';
+	import { badgeOption, familyLabel } from '#lib/i18n/backend.js';
 	import { fmt, t } from '#lib/i18n/index.js';
 	import { SaveState } from '#lib/saving.svelte.js';
 	import { clone, same, session } from '#lib/session.svelte.js';
@@ -29,9 +30,9 @@
 	let badgeFamilies = $derived.by(() => {
 		const groups = new Map<string, DeclarableBadge[]>();
 		for (const b of me.declarable_badges) {
-			const list = groups.get(b.family) ?? [];
+			const list = groups.get(b.family ?? 'other') ?? [];
 			list.push(b);
-			groups.set(b.family, list);
+			groups.set(b.family ?? 'other', list);
 		}
 		return [...groups.entries()];
 	});
@@ -227,7 +228,7 @@
 				</p>
 				{#each badgeFamilies as [family, badges] (family)}
 					<fieldset class="family">
-						<legend>{family}</legend>
+						<legend>{familyLabel(family, family === 'other' ? t.profile.badges : family)}</legend>
 						<div class="badges">
 							{#each badges as badge (badge.id)}
 								{@const checked = draft.declared_badges.includes(badge.id)}
@@ -241,7 +242,7 @@
 									{#if badge.icon_url}
 										<img src={badge.icon_url} alt="" width="22" height="22" loading="lazy" referrerpolicy="no-referrer" />
 									{/if}
-									<span>{badge.name}</span>
+									<span title={badge.name}>{badgeOption(badge.id, badge.name)}</span>
 								</label>
 							{/each}
 						</div>

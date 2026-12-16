@@ -13,9 +13,9 @@
 	import type { Me, ComponentLayout, ComponentPreview } from '#lib/types.js';
 
 	let { me }: { me: Me } = $props();
-	const i = t.builder;
+	const i = $derived(t.builder);
 	const saver = new SaveState();
-	const modules = Object.entries(i.modules).map(([id, name]) => ({ id, name, description: '' }));
+	const modules = $derived(Object.entries(i.modules).map(([id, name]) => ({ id, name, description: '' })));
 	let draft = $state<ComponentLayout>(untrack(() => clone(me.component_layout)));
 	let dirty = $derived(!same(draft, me.component_layout));
 	let preview = $state<ComponentPreview | null>(null);

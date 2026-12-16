@@ -3,6 +3,7 @@
 	import { api } from '#lib/api.js';
 	import { exportCardJson, parseCardImport, tokensForTheme } from '#lib/card.js';
 	import { downloadText } from '#lib/clipboard.js';
+	import { widgetName, widgetDescription } from '#lib/i18n/backend.js';
 	import { fmt, t } from '#lib/i18n/index.js';
 	import { SaveState } from '#lib/saving.svelte.js';
 	import { clone, loadSession, same, session } from '#lib/session.svelte.js';
@@ -30,6 +31,9 @@
 	});
 
 	let me = $derived(session.me);
+	const widgets = $derived((me?.widgets_available ?? []).map(({ id, name, description }) => ({
+		id, name: widgetName(id, name), description: widgetDescription(id, description)
+	})));
 	let theme = $derived(me && draft ? me.themes.find((th) => th.id === draft!.theme) : undefined);
 	let dirty = $derived(Boolean(me && draft && !same(draft, me.card)));
 	let transparentSupported = $derived(theme ? theme.supports_transparent : true);
@@ -157,7 +161,7 @@
 				<section class="group" aria-labelledby="widgets-title">
 					<h2 id="widgets-title">{t.studio.widgets}</h2>
 					{#key arrangement}
-						<WidgetArranger available={me.widgets_available} bind:widgets={draft.widgets} />
+						<WidgetArranger available={widgets} bind:widgets={draft.widgets} />
 					{/key}
 				</section>
 

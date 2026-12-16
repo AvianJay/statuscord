@@ -1,9 +1,9 @@
 {% extends "base.html.j2" %}
-{% block title %}Statuscord — Your presence. Everywhere.{% endblock %}
+{% block title %}Statuscord — {{ t('landing.title') }}{% endblock %}
 {% block head %}
-<meta name="description" content="Statuscord turns your Discord presence and profile into live embeds, SVG cards, badges and a Lanyard-compatible API. Open source, privacy first." />
+<meta name="description" content="{{ t('landing.description') }}" />
 <meta property="og:title" content="Statuscord" />
-<meta property="og:description" content="Your presence. Everywhere." />
+<meta property="og:description" content="{{ t('landing.title') }}" />
 <meta property="og:site_name" content="Statuscord" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="{{ public_url }}/" />
@@ -14,17 +14,18 @@
 <div class="sc-page-bg" style="--sc-page-accent:#5865f2" aria-hidden="true"></div>
 <header class="sc-topbar">
   <a class="sc-brand" href="/">{{ logo }}<span>Statuscord</span></a>
-  <nav><a href="/docs">API docs</a><a href="/dashboard">Dashboard</a></nav>
+  <nav><a href="/docs">{{ t('nav.docs') }}</a><a href="/dashboard">{{ t('nav.dashboard') }}</a></nav>
+  {% include "_language.html.j2" %}
 </header>
 <main class="sc-hero">
-  <h1>Your presence.<br />Everywhere.</h1>
-  <p class="sc-lede">Statuscord publishes your Discord status, activities and profile — only the parts you choose — as live embeds, SVG cards for READMEs, status badges and a Lanyard-compatible API.</p>
-  <p><a class="sc-cta" href="/auth/login">{{ discord_mark }}<span>Log in with Discord</span></a></p>
+  <h1>{{ t('landing.line1') }}<br />{{ t('landing.line2') }}</h1>
+  <p class="sc-lede">{{ t('landing.lead') }}</p>
+  <p><a class="sc-cta" href="/auth/login">{{ discord_mark }}<span>{{ t('landing.login') }}</span></a></p>
   <ul class="sc-features">
-    <li><strong>Private by default.</strong> Choose which activities and profile details to share before you publish.</li>
-    <li><strong>Live everywhere.</strong> Profile pages and embeds update in real time over WebSocket.</li>
-    <li><strong>For your README.</strong> Add a self-contained SVG card or a compact status badge.</li>
-    <li><strong>Open source.</strong> Run Statuscord on your own server.</li>
+    <li><strong>{{ t('landing.privateTitle') }}</strong> {{ t('landing.privateBody') }}</li>
+    <li><strong>{{ t('landing.liveTitle') }}</strong> {{ t('landing.liveBody') }}</li>
+    <li><strong>{{ t('landing.readmeTitle') }}</strong> {{ t('landing.readmeBody') }}</li>
+    <li><strong>{{ t('landing.openTitle') }}</strong> {{ t('landing.openBody') }}</li>
   </ul>
 </main>
 {% include "_footer.html.j2" %}

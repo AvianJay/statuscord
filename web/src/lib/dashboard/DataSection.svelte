@@ -9,7 +9,7 @@
 	let typed = $state('');
 	let confirmInput: HTMLInputElement | undefined = $state();
 
-	const [confirmBefore, confirmAfter = ''] = t.data.deleteConfirmLabel.split('{word}');
+	const [confirmBefore, confirmAfter = ''] = $derived(t.data.deleteConfirmLabel.split('{word}'));
 	let confirmed = $derived(typed.trim().toLowerCase() === t.data.deleteWord);
 
 	async function logout() {

@@ -31,6 +31,7 @@ from ..security.fetch import SafeImageFetcher
 from . import components, markdown
 from .badge import parse_show, render_badge
 from .cache import TTLCache
+from .i18n import ENGLISH, LANGUAGES, Translator
 from .layout import estimate_card_height, estimate_widget_size
 from .png import ChromiumRasterizer, PngUnavailable
 from .text import clean
@@ -88,6 +89,7 @@ class CardOptions:
     transparent: bool = False
     animate: bool = True
     adaptive_spotify: bool = False
+    t: Translator = ENGLISH
     live_query: dict[str, str] = field(default_factory=dict)
 
     def key(self) -> str:
@@ -99,6 +101,7 @@ class CardOptions:
             "tr": self.transparent,
             "a": self.animate,
             "as": self.adaptive_spotify,
+            "lang": self.t.lang,
         }
         return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()[:24]
 
@@ -157,6 +160,7 @@ class RenderEngine:
             platform_icon=components.platform_icon,
             status_dot=components.status_dot,
             static_url=self.static_url,
+            languages=LANGUAGES,
             logo=_LOGO,
             discord_mark=_LOGIN_MARK,
         )
@@ -226,6 +230,7 @@ class RenderEngine:
         transparent: str | bool | None = None,
         animate: str | bool | None = None,
         widgets: str | None = None,
+        t: Translator = ENGLISH,
     ) -> CardOptions:
         """Lenient resolution of stored settings + query overrides (invalid values fall back)."""
         card = card or CardConfig()
@@ -251,6 +256,7 @@ class RenderEngine:
         tr_value = card.transparent if tr is None else tr
         an = _flag(animate) if isinstance(animate, str) else animate
         return CardOptions(
+            t=t,
             theme=th,
             tokens=tokens,
             layout=lay,
@@ -260,9 +266,10 @@ class RenderEngine:
             adaptive_spotify=card.adaptive_spotify,
         )
 
-    def options_from_query(self, card: CardConfig, query: Any) -> CardOptions:
+    def options_from_query(self, card: CardConfig, query: Any, *, t: Translator = ENGLISH) -> CardOptions:
         opts = self.options(
             card,
+            t=t,
             theme=query.get("theme"),
             layout=query.get("layout"),
             transparent=query.get("transparent"),
@@ -352,7 +359,10 @@ class RenderEngine:
         shape = tokens["avatar_shape"]
         parts = {
             "avatar": components.avatar_svg(
-                avatar_sources, shape=shape, mobile=vm.status_mobile, label=f"{vm.display_name}'s avatar"
+                avatar_sources,
+                shape=shape,
+                mobile=vm.status_mobile,
+                label=opts.t("card.avatar", name=vm.display_name),
             ),
             "status": components.status_layer(vm.status, mobile=vm.status_mobile, label=vm.status_label),
         }
@@ -396,6 +406,7 @@ class RenderEngine:
             "pad": pad,
         }
         return {
+            "t": opts.t,
             "vm": vm,
             "o": o,
             "img": img,
@@ -489,12 +500,12 @@ class RenderEngine:
 
     # ------------------------------------------------------------------ SVG
     def _svg_document(
-        self, fragment: Markup, width: int, height: int, title: str, *, hard_shadow: bool
+        self, fragment: Markup, width: int, height: int, title: str, *, hard_shadow: bool, lang: str
     ) -> str:
         pad_cls = " sc-pad-hard" if hard_shadow else ""
         return (
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
-            f'viewBox="0 0 {width} {height}" role="img" aria-label="{escape(title)}">'
+            f'viewBox="0 0 {width} {height}" lang="{lang}" role="img" aria-label="{escape(title)}">'
             f"<title>{escape(title)}</title>"
             f'<foreignObject x="0" y="0" width="{width}" height="{height}">'
             f'<div xmlns="http://www.w3.org/1999/xhtml" class="sc-root sc-static sc-fill{pad_cls}" '
@@ -503,7 +514,7 @@ class RenderEngine:
         )
 
     async def card_svg(self, snapshot: UserSnapshot, opts: CardOptions, *, now_ms: int | None = None) -> str:
-        vm = build_view(snapshot, now_ms=now_ms)
+        vm = build_view(snapshot, now_ms=now_ms, t=opts.t)
         images = await self.inline_images(self._static_urls(vm, opts))
         resolve = self._static_resolver(vm, opts, images)
         ctx = self._context(vm, opts, static=True, resolve=resolve)
@@ -512,28 +523,28 @@ class RenderEngine:
         hard = ctx["o"]["shadow"] == "hard"
         if hard:
             width, height = width + 6, height + 6
-        title = f"{vm.display_name} on Discord — {vm.summary()}"
-        return self._svg_document(fragment, width, height, title, hard_shadow=hard)
+        title = opts.t("card.title", name=vm.display_name, summary=vm.summary())
+        return self._svg_document(fragment, width, height, title, hard_shadow=hard, lang=opts.t.lang)
 
     async def widget_svg(self, snapshot: UserSnapshot, name: str, opts: CardOptions) -> str:
-        vm = build_view(snapshot)
+        vm = build_view(snapshot, t=opts.t)
         images = await self.inline_images(self._static_urls(vm, opts))
         resolve = self._static_resolver(vm, opts, images)
         ctx = self._context(vm, opts, static=True, resolve=resolve)
         ctx["widget_name"] = name
         fragment = self._fragment(ctx)
         width, height = estimate_widget_size(vm, name, ctx["o"])
-        title = f"{vm.display_name} — {name.replace('_', ' ')}"
-        return self._svg_document(fragment, width, height, title, hard_shadow=False)
+        title = f"{vm.display_name} — {opts.t('widget.' + name)}"
+        return self._svg_document(fragment, width, height, title, hard_shadow=False, lang=opts.t.lang)
 
     # ------------------------------------------------------------------ PNG
     @property
     def png_enabled(self) -> bool:
         return self.settings.png_backend.value == "chromium"
 
-    def _png_document(self, fragment: Markup, width: int) -> str:
+    def _png_document(self, fragment: Markup, width: int, lang: str) -> str:
         return (
-            '<!DOCTYPE html><html><head><meta charset="utf-8" />'
+            f'<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8" />'
             "<style>html,body{margin:0;padding:0;background:transparent}</style>"
             f"<style>{self.card_css}</style></head><body>"
             f'<div class="sc-root sc-static" style="display:inline-block;width:{width}px">{fragment}</div>'
@@ -543,14 +554,14 @@ class RenderEngine:
     async def card_png(self, snapshot: UserSnapshot, opts: CardOptions) -> bytes:
         if not self.png_enabled:
             raise PngUnavailable("PNG rendering is disabled on this server")
-        vm = build_view(snapshot)
+        vm = build_view(snapshot, t=opts.t)
         images = await self.inline_images(self._static_urls(vm, opts))
         resolve = self._static_resolver(vm, opts, images)
         static_opts = replace(opts, animate=False)
         ctx = self._context(vm, static_opts, static=True, resolve=resolve)
         fragment = self._fragment(ctx)
         width = int(ctx["o"]["width"]) + (6 if ctx["o"]["shadow"] == "hard" else 0)
-        return await self.png.render(self._png_document(fragment, width), width)
+        return await self.png.render(self._png_document(fragment, width, opts.t.lang), width)
 
     # ------------------------------------------------------------------ badge
     def badge_svg(
@@ -560,8 +571,9 @@ class RenderEngine:
         style: str = "flat",
         label: str | None = None,
         show: str | None = None,
+        t: Translator = ENGLISH,
     ) -> str:
-        vm = build_view(snapshot)
+        vm = build_view(snapshot, t=t)
         return render_badge(vm, style=style, label=label, show=parse_show(show))
 
     # ------------------------------------------------------------------ pages
@@ -589,8 +601,8 @@ class RenderEngine:
             "api": f"{api}/v1/users/{uid}",
         }
 
-    def opengraph(self, snapshot: UserSnapshot) -> dict[str, str]:
-        vm = build_view(snapshot)
+    def opengraph(self, snapshot: UserSnapshot, *, t: Translator = ENGLISH) -> dict[str, str]:
+        vm = build_view(snapshot, t=t)
         handle = f"@{vm.username}" if vm.username else vm.user_id
         title = f"{vm.display_name} ({handle})" if vm.display_name != vm.username else handle
         summary = vm.summary()
@@ -599,6 +611,8 @@ class RenderEngine:
         url = self.profile_url(snapshot)
         if self.png_enabled:
             image = f"{self.settings.public_url}/card/{snapshot.user_id}.png"
+            if t.lang != "en":
+                image += f"?lang={t.lang}"
             card = "summary_large_image"
         else:
             image = vm.avatar.static_url
@@ -611,7 +625,7 @@ class RenderEngine:
             "og:url": url,
             "og:site_name": "Statuscord",
             "og:image": image,
-            "og:image:alt": f"Discord profile card of {vm.display_name}",
+            "og:image:alt": t("profile.alt", name=vm.display_name),
             "profile:username": vm.username,
             "twitter:card": card,
             "twitter:title": f"{title} · Statuscord",
@@ -621,27 +635,34 @@ class RenderEngine:
         }
 
     def _live(self, fragment_path: str, opts: CardOptions, **extra: str) -> dict[str, str]:
-        query = urlencode({"fragment": "1", **extra, **opts.live_query})
+        query = urlencode({"fragment": "1", "lang": opts.t.lang, **extra, **opts.live_query})
         return {"ws_url": self.ws_url(), "fragment_url": f"{fragment_path}?{query}"}
 
     def profile_page(self, snapshot: UserSnapshot, opts: CardOptions, *, head_tags: Markup) -> str:
-        vm = build_view(snapshot)
+        vm = build_view(snapshot, t=opts.t)
         fragment = self.card_fragment(vm, opts, full=True)
-        og = self.opengraph(snapshot)
+        og = self.opengraph(snapshot, t=opts.t)
+        links = self.links(snapshot)
+        if opts.t.lang != "en":
+            for key in ("embed", "card_svg", "badge_svg"):
+                links[key] += f"?lang={opts.t.lang}"
         return self.env.get_template("profile.html.j2").render(
+            t=opts.t,
             vm=vm,
             og=og,
             card_html=fragment,
-            links=self.links(snapshot),
+            links=links,
+            overrides=opts.live_query,
             page_accent=og["theme-color"],
             head_tags=head_tags,
             live=self._live(f"/embed/{vm.user_id}", opts, full="1"),
         )
 
     def embed_page(self, snapshot: UserSnapshot, opts: CardOptions, *, full: bool = False) -> str:
-        vm = build_view(snapshot)
+        vm = build_view(snapshot, t=opts.t)
         fragment = self.card_fragment(vm, opts, full=full)
         return self.env.get_template("embed.html.j2").render(
+            t=opts.t,
             vm=vm,
             card_html=fragment,
             transparent=opts.transparent,
@@ -650,12 +671,13 @@ class RenderEngine:
         )
 
     def embed_fragment(self, snapshot: UserSnapshot, opts: CardOptions, *, full: bool = False) -> str:
-        return str(self.card_fragment(build_view(snapshot), opts, full=full))
+        return str(self.card_fragment(build_view(snapshot, t=opts.t), opts, full=full))
 
     def widget_page(self, snapshot: UserSnapshot, name: str, opts: CardOptions) -> str:
-        vm = build_view(snapshot)
+        vm = build_view(snapshot, t=opts.t)
         fragment = self.widget_fragment(vm, name, opts)
         return self.env.get_template("widget_page.html.j2").render(
+            t=opts.t,
             vm=vm,
             card_html=fragment,
             widget_name=name,
@@ -664,24 +686,26 @@ class RenderEngine:
         )
 
     def widget_html_fragment(self, snapshot: UserSnapshot, name: str, opts: CardOptions) -> str:
-        return str(self.widget_fragment(build_view(snapshot), name, opts))
+        return str(self.widget_fragment(build_view(snapshot, t=opts.t), name, opts))
 
-    def landing_page(self) -> str:
-        return self.env.get_template("landing.html.j2").render(public_url=self.settings.public_url)
+    def landing_page(self, *, t: Translator = ENGLISH) -> str:
+        return self.env.get_template("landing.html.j2").render(t=t, public_url=self.settings.public_url)
 
-    def legal_page(self) -> str:
-        return self.env.get_template("legal.html.j2").render()
+    def legal_page(self, *, t: Translator = ENGLISH) -> str:
+        return self.env.get_template("legal.html.j2").render(t=t)
 
-    def privacy_page(self) -> str:
-        return self.env.get_template("privacy.html.j2").render()
+    def privacy_page(self, *, t: Translator = ENGLISH) -> str:
+        return self.env.get_template("privacy.html.j2").render(t=t)
 
-    def not_found_page(self, *, embed: bool = False) -> str:
-        return self.env.get_template("notfound.html.j2").render(embed=embed)
+    def not_found_page(self, *, embed: bool = False, t: Translator = ENGLISH) -> str:
+        return self.env.get_template("notfound.html.j2").render(embed=embed, t=t)
 
     def preview_html(self, snapshot: UserSnapshot, opts: CardOptions) -> str:
-        vm = build_view(snapshot)
+        vm = build_view(snapshot, t=opts.t)
         fragment = self.card_fragment(vm, opts)
-        return self.env.get_template("preview.html.j2").render(css=self.card_css, card_html=fragment)
+        return self.env.get_template("preview.html.j2").render(
+            t=opts.t, css=self.card_css, card_html=fragment
+        )
 
     # ------------------------------------------------------------------ security headers
     def csp(self, *, frame_ancestors: str = "'none'", sandbox: bool = False) -> str:

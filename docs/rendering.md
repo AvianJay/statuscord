@@ -17,6 +17,20 @@ replace the host and ID with your own.
 An iframe updates without reloading the host page. Choose a height suitable for the number of sections
 you enable. Image embeds are snapshots: the viewer or an image proxy can cache them.
 
+## Languages
+
+Use `?lang=en`, `?lang=zh-TW` or `?lang=ja` on a profile, embed, card, widget or badge to select its
+interface language. For example, `/card/123456789012345678.svg?lang=zh-TW` and
+`/embed/123456789012345678?theme=terminal&lang=ja`. Live refreshes keep the resolved language.
+Names, bios, activity content, imported badges and other profile values are not translated.
+
+HTML follows the [browser preference](dashboard.md#languages). Proxies caching public HTML must
+honor `Vary: Accept-Language, Cookie`. SVG and PNG use only the URL (English by default); keep the
+query string in any image cache key. Dashboard snippets include the language on non-English render URLs.
+Chromium needs CJK fonts for Chinese and Japanese PNGs; the Docker `full` target installs
+`fonts-noto-cjk`. The REST data, WebSocket events and Discord Component Embed JSON stay independent
+of the viewer's language.
+
 ## Public routes
 
 | Route | Response |

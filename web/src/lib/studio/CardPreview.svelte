@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { api, ApiError, describeError } from '#lib/api.js';
-	import { fmt, t } from '#lib/i18n/index.js';
+	import { fmt, language, t } from '#lib/i18n/index.js';
 	import type { CardConfig, PreviewFormat, ProfileOverrides, Visibility } from '#lib/types.js';
 
 	interface Props {
@@ -28,12 +28,13 @@
 		// Serialising tracks every nested field, so any edit schedules a new preview.
 		const body = JSON.stringify({ card, visibility, profile });
 		const wanted = format;
+		const lang = language.current;
 		const controller = new AbortController();
 		pending = true;
 		const timer = setTimeout(async () => {
 			try {
 				const parsed = JSON.parse(body) as { card: CardConfig; visibility: Visibility; profile: ProfileOverrides };
-				const text = await api.preview({ ...parsed, format: wanted }, controller.signal);
+				const text = await api.preview({ ...parsed, format: wanted }, controller.signal, lang);
 				if (controller.signal.aborted) return;
 				if (wanted === 'svg') {
 					const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));

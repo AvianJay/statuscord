@@ -19,6 +19,25 @@ For hot reload, run `npm run dev` in `web/` alongside the API. The development p
 `http://127.0.0.1:8080` by default (`STATUSCORD_DEV_BACKEND` overrides it). For the actual login flow,
 use the configured public origin and register its `/auth/callback` with Discord. See [deployment](deployment.md).
 
+## Languages
+
+Use the language menu in the header to switch between English (`en`), Traditional Chinese
+(`zh-TW`) and Japanese (`ja`). This also works before login. The dashboard and Card Studio switch in
+place without saving or discarding your edits. A selection is stored in the browser's `statuscord_lang`
+cookie for up to a year, not in your Discord account or public profile.
+
+A supported `?lang=` on a URL takes priority for that page without overwriting the saved preference.
+Otherwise the UI uses your selection, then the browser’s language preferences, then English. Regional
+variants match by primary language; all Chinese variants select Traditional Chinese. If cookies are
+blocked, use an explicit URL such as `/dashboard?lang=ja`. The public pages also have a no-script
+language form. See [embedding](rendering.md#languages) for static image URLs and live refreshes.
+
+The Svelte message catalogs are in `web/src/lib/i18n/`; backend-supplied labels are keyed by stable
+built-in IDs in `backend.ts`. Jinja and server-side renderers use `src/statuscord/render/locales/`.
+Keep placeholders and message keys in sync across languages. Treat catalog values as text, not HTML.
+Unknown extension labels, Discord content and technical server diagnostics may retain their original
+language. The UI language does not change the API schema, visibility settings or consent version.
+
 ## Publishing
 
 1. Log in with Discord. Login imports profile data; neither login nor joining a shared guild publishes it.

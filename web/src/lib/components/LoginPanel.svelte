@@ -3,7 +3,7 @@
 	import { t } from '#lib/i18n/index.js';
 	import Lamp from './Lamp.svelte';
 
-	let { next, lead = t.landing.lead }: { next: string; lead?: string } = $props();
+	let { next, lead }: { next: string; lead?: string } = $props();
 </script>
 
 <section class="landing" aria-labelledby="landing-title">
@@ -13,7 +13,7 @@
 	<div class="hero">
 		<div class="copy">
 			<h1 id="landing-title">{t.landing.title}</h1>
-			<p class="lead">{lead}</p>
+			<p class="lead">{lead ?? t.landing.lead}</p>
 		</div>
 		<Lamp on={false} />
 	</div>

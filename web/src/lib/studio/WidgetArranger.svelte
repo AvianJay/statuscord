@@ -14,6 +14,8 @@
 	const uid = $props.id();
 
 	let items = $state<WidgetItem[]>(untrack(() => arrangeWidgets(available, widgets)));
+	// Translated labels can change while the user has unsaved ordering and visibility edits.
+	const labels = $derived(new Map(available.map((item) => [item.id, item])));
 	let announcement = $state('');
 	/** Keyboard "pick up" state. */
 	let grabbed = $state<{ id: string; origin: number } | null>(null);
@@ -32,7 +34,7 @@
 
 	function nameOf(id: string): string {
 		const item = items[indexOf(id)];
-		return item ? (item.known ? item.name : `${item.name} (${t.studio.widgetUnknown})`) : id;
+		return item ? (item.known ? (labels.get(id)?.name ?? item.name) : `${item.name} (${t.studio.widgetUnknown})`) : id;
 	}
 
 	function say(template: string, id: string) {
@@ -157,6 +159,7 @@
 {:else}
 	<ol class="widgets" bind:this={listEl} aria-describedby="{uid}-help">
 		{#each items as item, i (item.id)}
+			{@const label = labels.get(item.id) ?? item}
 			<li
 				data-id={item.id}
 				class:dragging={drag?.id === item.id}
@@ -169,7 +172,7 @@
 					type="button"
 					class="handle"
 					bind:this={handles[item.id]}
-					aria-label={fmt(t.studio.widgetHandle, { name: item.name })}
+					aria-label={fmt(t.studio.widgetHandle, { name: label.name })}
 					aria-pressed={grabbed?.id === item.id}
 					onkeydown={(e) => onHandleKeydown(e, item.id)}
 					onblur={() => onHandleBlur(item.id)}
@@ -190,11 +193,11 @@
 						type="checkbox"
 						checked={item.enabled}
 						onchange={(e) => toggle(item.id, e.currentTarget.checked)}
-						aria-label={fmt(t.studio.widgetShow, { name: item.name })}
+						aria-label={fmt(t.studio.widgetShow, { name: label.name })}
 					/>
 					<span class="text">
-						<span class="name">{item.name}{#if !item.known}<em> ({t.studio.widgetUnknown})</em>{/if}</span>
-						{#if item.description}<span class="desc">{item.description}</span>{/if}
+						<span class="name">{label.name}{#if !item.known}<em> ({t.studio.widgetUnknown})</em>{/if}</span>
+						{#if label.description}<span class="desc">{label.description}</span>{/if}
 					</span>
 				</label>
 				<span class="order">
@@ -204,7 +207,7 @@
 						data-action="up"
 						disabled={i === 0}
 						onclick={() => moveBy(item.id, -1, 'up')}
-						aria-label="{t.common.moveUp}: {item.name}"
+						aria-label="{t.common.moveUp}: {label.name}"
 					>
 						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"
 							><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg
@@ -216,7 +219,7 @@
 						data-action="down"
 						disabled={i === items.length - 1}
 						onclick={() => moveBy(item.id, 1, 'down')}
-						aria-label="{t.common.moveDown}: {item.name}"
+						aria-label="{t.common.moveDown}: {label.name}"
 					>
 						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"
 							><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg

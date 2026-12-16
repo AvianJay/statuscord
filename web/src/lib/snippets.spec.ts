@@ -30,6 +30,19 @@ function byId(name = 'Nelly') {
 }
 
 describe('buildSnippets', () => {
+	it('localizes rendered content without changing API, profile or input URLs', () => {
+		const snippets = buildSnippets({ links, userId: ID, name: 'Phin', pngEnabled: true, locale: 'ja' });
+		for (const snippet of snippets) {
+			if (snippet.id === 'curl' || snippet.id === 'websocket') {
+				expect(snippet.code).not.toContain('lang=');
+			} else {
+				expect(snippet.code).toContain('?lang=ja');
+				expect(snippet.code).not.toContain(links.profile + '?');
+			}
+		}
+		expect(links.embed).not.toContain('?');
+	});
+
 	it('builds a Markdown card image linking to the profile', () => {
 		expect(byId().markdown.code).toBe(
 			`[![Discord presence: Nelly](https://sc.example/card/${ID}.svg)](https://sc.example/@nelly)`

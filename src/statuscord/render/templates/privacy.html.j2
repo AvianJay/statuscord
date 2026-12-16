@@ -1,27 +1,24 @@
 {% extends "info.html.j2" %}
-{% block heading %}Privacy{% endblock %}
+{% block heading %}{{ t('footer.privacy') }}{% endblock %}
 {% block content %}
-  <p>Logging in with Discord or joining the server doesn’t publish your profile. You choose when to start sharing in the <a href="/dashboard">dashboard</a>.</p>
+  {% set dashboard %}<a href="/dashboard">{{ t('privacy.dashboard') }}</a>{% endset %}
+  <p>{{ t.rich('privacy.intro', dashboard=dashboard) }}</p>
 
-  <h2>When you sign in</h2>
-  <p>Statuscord imports your Discord profile and uses cookies to complete login and keep you signed in.
-    It saves your profile and settings, not your Discord access token.</p>
+  <h2>{{ t('privacy.loginTitle') }}</h2>
+  <p>{{ t('privacy.login') }}</p>
+  <p>{{ t('privacy.language') }}</p>
 
-  <h2>What becomes public</h2>
-  <p>While publishing is on, anyone can see your Discord ID, username, display name, avatar, account
-    creation date and styling. Under <strong>Visibility</strong>, choose whether to share your status,
-    devices, activities, Spotify, profile details and API key-value data.</p>
-  <p>These choices apply to your public profile, embeds and API. Hiding a section in Card Studio only
-    changes the card layout. Viewing profiles can load images from Discord and Spotify.</p>
+  <h2>{{ t('privacy.visibilityTitle') }}</h2>
+  {% set visibility %}<strong>{{ t('privacy.visibilityLabel') }}</strong>{% endset %}
+  <p>{{ t.rich('privacy.visibility', visibility=visibility) }}</p>
+  <p>{{ t('privacy.scope') }}</p>
 
-  <h2>Optional profile import</h2>
-  <p>Only the fields you select and save are stored. These are user-provided, not verified Discord data.
-    On a published profile, badges include shared Nitro and boost details; links include connected accounts;
-    cosmetics require both nameplates and avatar decorations to be visible. Theme colors are public styling.
-    Delete the import in the dashboard. Layout settings are stored separately.</p>
+  <h2>{{ t('privacy.importTitle') }}</h2>
+  <p>{{ t('privacy.import') }}</p>
 
-  <h2>Stop sharing or delete your data</h2>
-  <p>Choose <strong>Stop publishing</strong> to take down your public profile and clear your current
-    presence. Other sites may keep cached copies of cards or previews.</p>
-  <p>To export your data or delete your Statuscord account, open <strong>Your data</strong> in the dashboard.</p>
+  <h2>{{ t('privacy.stopTitle') }}</h2>
+  {% set stop %}<strong>{{ t('privacy.stopLabel') }}</strong>{% endset %}
+  {% set data %}<strong>{{ t('privacy.dataLabel') }}</strong>{% endset %}
+  <p>{{ t.rich('privacy.stop', stop=stop) }}</p>
+  <p>{{ t.rich('privacy.data', data=data) }}</p>
 {% endblock %}

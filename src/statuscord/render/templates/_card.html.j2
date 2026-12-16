@@ -31,17 +31,17 @@
 
 {%- macro server_tag() -%}
 {%- set st = vm.server_tag -%}
-<span class="sc-tag" title="Server tag">{% if st.badge_url %}{% set bsrc = img(st.badge_url) %}{% if bsrc %}<img class="sc-tag-badge" src="{{ bsrc }}" alt="" />{% endif %}{% endif %}<span class="sc-tag-text">{{ st.tag }}</span></span>
+<span class="sc-tag" title="{{ t('card.tag') }}">{% if st.badge_url %}{% set bsrc = img(st.badge_url) %}{% if bsrc %}<img class="sc-tag-badge" src="{{ bsrc }}" alt="" />{% endif %}{% endif %}<span class="sc-tag-text">{{ st.tag }}</span></span>
 {%- endmacro -%}
 
 {%- macro names() -%}
 <section class="sc-names">
 <div class="sc-name-row"><h2 class="sc-display-name{% if o.name_gradient %} sc-display-name--gradient{% endif %}"{% if o.name_style %} style="{{ o.name_style }}"{% endif %}>{{ vm.display_name }}</h2>
-{%- if vm.bot %}<span class="sc-bot">App</span>{% endif -%}
+{%- if vm.bot %}<span class="sc-bot">{{ t('card.app') }}</span>{% endif -%}
 {%- if o.inline_platforms and vm.platforms %}<span class="sc-platforms">{% for p in vm.platforms %}{{ platform_icon(p.id, p.status, p.label ~ ": " ~ p.status_label) }}{% endfor %}</span>{% endif -%}
 </div>
-<div class="sc-subline"><span class="sc-username" title="Discord username">{{ vm.handle }}</span>
-{%- if vm.pronouns %}<span class="sc-dot"></span><span class="sc-pronouns" title="Pronouns">{{ vm.pronouns }}</span>{% endif -%}
+<div class="sc-subline"><span class="sc-username" title="{{ t('card.username') }}">{{ vm.handle }}</span>
+{%- if vm.pronouns %}<span class="sc-dot"></span><span class="sc-pronouns" title="{{ t('card.pronouns') }}">{{ vm.pronouns }}</span>{% endif -%}
 {%- if vm.server_tag and o.server_tag %}{{ server_tag() }}{% endif -%}
 </div>
 {%- if o.inline_custom_status and vm.custom_status %}<div class="sc-status-line">{{ cs_content() }}</div>
@@ -63,14 +63,14 @@
 
 {%- macro badges_row() -%}
 {%- if vm.badges -%}
-<div class="sc-badges" role="list" aria-label="Badges">
+<div class="sc-badges" role="list" aria-label="{{ t('widget.badges') }}">
 {%- for b in vm.badges[:o.max_badges] -%}
 {%- set bsrc = img(b.icon_url) if b.icon_url else none -%}
 <span class="sc-badge" role="listitem" title="{{ b.title }}" data-source="{{ b.source }}" data-verified="{{ 'true' if b.verified else 'false' }}">
 {%- if bsrc %}<img src="{{ bsrc }}" alt="{{ b.title }}" />{% else %}<span class="sc-badge-fallback" role="img" aria-label="{{ b.title }}">{{ b.name[:1] }}</span>{% endif -%}
 </span>
 {%- endfor -%}
-{%- if vm.badges|length > o.max_badges %}<span class="sc-badge-more" title="{{ vm.badges|length - o.max_badges }} more badges">+{{ vm.badges|length - o.max_badges }}</span>{% endif -%}
+{%- if vm.badges|length > o.max_badges %}<span class="sc-badge-more" title="{{ t('card.moreBadges', count=vm.badges|length - o.max_badges) }}">+{{ vm.badges|length - o.max_badges }}</span>{% endif -%}
 </div>
 {%- endif -%}
 {%- endmacro -%}
@@ -94,26 +94,26 @@
 <div class="sc-activity-row">{{ art(a.large_image, a.small_image, a.large_text, a.small_text) }}<div class="sc-activity-text"><div class="sc-activity-name">{{ a.name }}</div>
 {%- if a.details %}<div class="sc-line">{{ a.details }}</div>{% endif -%}
 {%- if a.state or a.party %}<div class="sc-line">{{ a.state }}{% if a.party %}{% if a.state %} {% endif %}({{ a.party }}){% endif %}</div>{% endif -%}
-{%- if a.timer_text and a.progress is none %}<div class="sc-line sc-timer-line">{{ icon("clock") }}{% if a.timer_kind == "elapsed" %}<span data-sc-elapsed="{{ a.start_ms }}">{{ a.timer_text }}</span>{% else %}<span data-sc-remaining="{{ a.end_ms }}">{{ a.timer_text }}</span><span> left</span>{% endif %}</div>{% endif -%}
+{%- if a.timer_text and a.progress is none %}<div class="sc-line sc-timer-line">{{ icon("clock") }}{% if a.timer_kind == "elapsed" %}<span data-sc-elapsed="{{ a.start_ms }}">{{ a.timer_text }}</span>{% else %}<span data-sc-remaining="{{ a.end_ms }}">{{ a.timer_text }}</span><span> {{ t('card.remaining') }}</span>{% endif %}</div>{% endif -%}
 </div></div>
 {%- if a.progress is not none %}{{ progress_row(a.start_ms, a.end_ms, a.progress, a.elapsed_text, a.duration_text) }}{% endif -%}
-{%- if a.buttons and o.buttons %}<div class="sc-buttons">{% for label in a.buttons %}<span class="sc-btn" title="Button links are not shared with third parties">{{ label }}</span>{% endfor %}</div>{% endif -%}
+{%- if a.buttons and o.buttons %}<div class="sc-buttons">{% for label in a.buttons %}<span class="sc-btn" title="{{ t('card.button') }}">{{ label }}</span>{% endfor %}</div>{% endif -%}
 </section>
 {%- endmacro -%}
 
 {%- macro spotify_card() -%}
 {%- set s = vm.spotify -%}
-<section class="sc-section sc-surface sc-activity sc-spotify"><h3 class="sc-heading">Listening to Spotify</h3>
+<section class="sc-section sc-surface sc-activity sc-spotify"><h3 class="sc-heading">{{ t('card.spotify') }}</h3>
 <div class="sc-activity-row">{{ art(s.art_url, none, s.album, "") }}<div class="sc-activity-text"><div class="sc-activity-name">{{ s.song }}</div>
-{%- if s.artists %}<div class="sc-line">by {{ s.artists }}</div>{% endif -%}
-{%- if s.album %}<div class="sc-line">on {{ s.album }}</div>{% endif -%}
+{%- if s.artists %}<div class="sc-line">{{ t('card.by', artists=s.artists) }}</div>{% endif -%}
+{%- if s.album %}<div class="sc-line">{{ t('card.on', album=s.album) }}</div>{% endif -%}
 </div></div>
 {%- if s.progress is not none %}{{ progress_row(s.start_ms, s.end_ms, s.progress, s.elapsed_text, s.duration_text) }}{% endif -%}
 </section>
 {%- endmacro -%}
 
 {%- macro platforms_section() -%}
-<section class="sc-section"><h3 class="sc-heading">Online on</h3><div class="sc-member-row">
+<section class="sc-section"><h3 class="sc-heading">{{ t('card.onlineOn') }}</h3><div class="sc-member-row">
 {%- for p in vm.platforms %}{{ platform_icon(p.id, p.status, p.label ~ ": " ~ p.status_label) }}<span>{{ p.label }}</span>{% endfor -%}
 </div></section>
 {%- endmacro -%}
@@ -131,9 +131,9 @@
 {%- elif w == "platforms" -%}
 {%- if vm.platforms and not o.inline_platforms %}{{ platforms_section() }}{% endif -%}
 {%- elif w == "links" -%}
-{%- if vm.links %}<section class="sc-section"><h3 class="sc-heading">Links</h3><ul class="sc-link-list">{% for l in vm.links %}<li><a class="sc-link-chip" href="{{ l.url }}" rel="noopener nofollow ugc" target="_blank" title="{{ l.url }}">{{ icon("link") }}<span>{{ l.label }}</span></a></li>{% endfor %}</ul></section>{% endif -%}
+{%- if vm.links %}<section class="sc-section"><h3 class="sc-heading">{{ t('card.links') }}</h3><ul class="sc-link-list">{% for l in vm.links %}<li><a class="sc-link-chip" href="{{ l.url }}" rel="noopener nofollow ugc" target="_blank" title="{{ l.url }}">{{ icon("link") }}<span>{{ l.label }}</span></a></li>{% endfor %}</ul></section>{% endif -%}
 {%- elif w == "member_since" -%}
-<section class="sc-section"><h3 class="sc-heading">Member Since</h3><div class="sc-member-row">{{ icon("calendar") }}<time datetime="{{ vm.member_since_iso }}">{{ vm.member_since }}</time></div></section>
+<section class="sc-section"><h3 class="sc-heading">{{ t('card.member') }}</h3><div class="sc-member-row">{{ icon("calendar") }}<time datetime="{{ vm.member_since_iso }}">{{ vm.member_since }}</time></div></section>
 {%- endif -%}
 {%- endmacro -%}
 
@@ -154,12 +154,12 @@
 {%- if o.has_header and o.header_mode == "banner" %}{{ names() }}{% endif -%}
 {%- for w in o.sections %}{{ section(w) }}{% endfor -%}
 {%- if o.full and vm.profile_notes -%}
-<details class="sc-section sc-details"><summary>More about {{ vm.display_name }}</summary>
+<details class="sc-section sc-details"><summary>{{ t('card.about', name=vm.display_name) }}</summary>
 {%- for note in vm.profile_notes %}<div>{{ note }}</div>{% endfor -%}
 </details>
 {%- endif -%}
 {%- if o.full and "badges" in o.sections and vm.badges|length > o.max_badges -%}
-<details class="sc-section sc-details"><summary>All {{ vm.badges|length }} badges</summary>
+<details class="sc-section sc-details"><summary>{{ t('card.allBadges', count=vm.badges|length) }}</summary>
 {%- for badge in vm.badges %}<div title="{{ badge.title }}">{{ badge.name }}</div>{% endfor -%}
 </details>
 {%- endif -%}

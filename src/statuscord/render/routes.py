@@ -23,6 +23,7 @@ from ..runtime import Runtime
 from ..storage.repo import UserRecord
 from .badge import BADGE_STYLES
 from .engine import STANDALONE_WIDGETS, RenderEngine
+from .i18n import Translator, image_language, page_language
 from .png import PngUnavailable
 
 router = APIRouter(tags=["rendering"])
@@ -45,7 +46,13 @@ def _truthy(value: str | None) -> bool:
 
 
 def _html(
-    engine: RenderEngine, body: str, *, status: int = 200, frame: bool = False, cache: str = "no-cache"
+    engine: RenderEngine,
+    t: Translator,
+    body: str,
+    *,
+    status: int = 200,
+    frame: bool = False,
+    cache: str = "no-cache",
 ) -> HTMLResponse:
     return HTMLResponse(
         body,
@@ -53,15 +60,17 @@ def _html(
         headers={
             "Content-Security-Policy": engine.csp(frame_ancestors="*" if frame else "'none'"),
             "Cache-Control": cache,
+            "Content-Language": t.lang,
+            "Vary": "Accept-Language, Cookie",
         },
     )
 
 
-def _svg(body: str, *, cache: str = CARD_CACHE) -> Response:
+def _svg(body: str, t: Translator, *, cache: str = CARD_CACHE) -> Response:
     return Response(
         body,
         media_type="image/svg+xml; charset=utf-8",
-        headers={"Cache-Control": cache, "Content-Security-Policy": SVG_CSP},
+        headers={"Cache-Control": cache, "Content-Security-Policy": SVG_CSP, "Content-Language": t.lang},
     )
 
 
@@ -83,31 +92,35 @@ async def _public_or_404(rt: Runtime, ident: str) -> tuple[UserRecord, UserSnaps
 
 # ---------------------------------------------------------------------------- pages
 @router.get("/", response_class=HTMLResponse, include_in_schema=False)
-async def landing(rt: Runtime = Depends(get_runtime)) -> HTMLResponse:
+async def landing(request: Request, rt: Runtime = Depends(get_runtime)) -> HTMLResponse:
     engine = _engine(rt)
-    return _html(engine, engine.landing_page(), cache="public, max-age=300")
+    t = page_language(request)
+    return _html(engine, t, engine.landing_page(t=t), cache="public, max-age=300")
 
 
 @router.get("/legal", response_class=HTMLResponse, include_in_schema=False)
-async def legal(rt: Runtime = Depends(get_runtime)) -> HTMLResponse:
+async def legal(request: Request, rt: Runtime = Depends(get_runtime)) -> HTMLResponse:
     engine = _engine(rt)
-    return _html(engine, engine.legal_page(), cache="public, max-age=300")
+    t = page_language(request)
+    return _html(engine, t, engine.legal_page(t=t), cache="public, max-age=300")
 
 
 @router.get("/privacy", response_class=HTMLResponse, include_in_schema=False)
-async def privacy(rt: Runtime = Depends(get_runtime)) -> HTMLResponse:
+async def privacy(request: Request, rt: Runtime = Depends(get_runtime)) -> HTMLResponse:
     engine = _engine(rt)
-    return _html(engine, engine.privacy_page(), cache="public, max-age=300")
+    t = page_language(request)
+    return _html(engine, t, engine.privacy_page(t=t), cache="public, max-age=300")
 
 
 async def _profile(request: Request, rt: Runtime, ident: str) -> HTMLResponse:
     engine = _engine(rt)
+    t = page_language(request)
     found = await _public(rt, ident)
     if found is None:
-        return _html(engine, engine.not_found_page(), status=404)
+        return _html(engine, t, engine.not_found_page(t=t), status=404)
     record, snapshot = found
-    opts = engine.options_from_query(record.card, request.query_params)
-    return _html(engine, engine.profile_page(snapshot, opts, head_tags=profile_head_tags(rt, snapshot)))
+    opts = engine.options_from_query(record.card, request.query_params, t=t)
+    return _html(engine, t, engine.profile_page(snapshot, opts, head_tags=profile_head_tags(rt, snapshot)))
 
 
 @router.get("/@{slug}", response_class=HTMLResponse, summary="Public profile page by custom URL")
@@ -123,20 +136,23 @@ async def profile_by_id(user_id: str, request: Request, rt: Runtime = Depends(ge
 @router.get("/embed/{user_id}", response_class=HTMLResponse, summary="Live embeddable card (iframe)")
 async def embed(user_id: str, request: Request, rt: Runtime = Depends(get_runtime)) -> HTMLResponse:
     engine = _engine(rt)
+    t = page_language(request)
     q = request.query_params
     fragment, full = _truthy(q.get("fragment")), _truthy(q.get("full"))
     found = await _public(rt, user_id)
     if found is None:
-        return _html(engine, "" if fragment else engine.not_found_page(embed=True), status=404, frame=True)
+        return _html(
+            engine, t, "" if fragment else engine.not_found_page(embed=True, t=t), status=404, frame=True
+        )
     record, snapshot = found
-    opts = engine.options_from_query(record.card, q)
+    opts = engine.options_from_query(record.card, q, t=t)
     if fragment:
         key = engine.cache_key("embed.fragment", snapshot, opts, "full" if full else "")
         body = await engine.cache.get_or_create(
             key, _async(lambda: engine.embed_fragment(snapshot, opts, full=full))
         )
-        return _html(engine, str(body), frame=True)
-    return _html(engine, engine.embed_page(snapshot, opts, full=full), frame=True)
+        return _html(engine, t, str(body), frame=True)
+    return _html(engine, t, engine.embed_page(snapshot, opts, full=full), frame=True)
 
 
 def _async(fn: Any) -> Any:
@@ -151,10 +167,11 @@ def _async(fn: Any) -> Any:
 async def card_svg(user_id: str, request: Request, rt: Runtime = Depends(get_runtime)) -> Response:
     engine = _engine(rt)
     record, snapshot = await _public_or_404(rt, user_id)
-    opts = engine.options_from_query(record.card, request.query_params)
+    t = image_language(request)
+    opts = engine.options_from_query(record.card, request.query_params, t=t)
     key = engine.cache_key("card.svg", snapshot, opts)
     body = await engine.cache.get_or_create(key, lambda: engine.card_svg(snapshot, opts))
-    return _svg(str(body))
+    return _svg(str(body), t)
 
 
 @router.get("/card/{user_id}.png", dependencies=[Depends(RateLimit("render"))], summary="PNG profile card")
@@ -163,18 +180,22 @@ async def card_png(user_id: str, request: Request, rt: Runtime = Depends(get_run
     if not engine.png_enabled:
         raise ApiError(503, "png_unavailable", "PNG rendering is disabled on this server; use the SVG card.")
     record, snapshot = await _public_or_404(rt, user_id)
-    opts = replace(engine.options_from_query(record.card, request.query_params), animate=False)
+    t = image_language(request)
+    opts = replace(engine.options_from_query(record.card, request.query_params, t=t), animate=False)
     key = engine.cache_key("card.png", snapshot, opts)
     try:
         body = await engine.cache.get_or_create(key, lambda: engine.card_png(snapshot, opts))
     except PngUnavailable as exc:
         raise ApiError(503, "png_unavailable", str(exc)) from exc
-    return Response(body, media_type="image/png", headers={"Cache-Control": CARD_CACHE})
+    return Response(
+        body, media_type="image/png", headers={"Cache-Control": CARD_CACHE, "Content-Language": t.lang}
+    )
 
 
 @router.get("/badge/{user_id}.svg", dependencies=[Depends(RateLimit("render"))], summary="Status badge (SVG)")
 async def badge_svg(
     user_id: str,
+    request: Request,
     style: str = "flat",
     label: str | None = None,
     show: str | None = None,
@@ -182,14 +203,15 @@ async def badge_svg(
 ) -> Response:
     engine = _engine(rt)
     _record, snapshot = await _public_or_404(rt, user_id)
+    t = image_language(request)
     style = style if style in BADGE_STYLES else "flat"
     label = label[:64] if label is not None else None
     show = show[:128] if show else None
-    key = engine.cache_key("badge", snapshot, None, json.dumps([style, label, show]))
+    key = engine.cache_key("badge", snapshot, None, json.dumps([style, label, show, t.lang]))
     body = await engine.cache.get_or_create(
-        key, _async(lambda: engine.badge_svg(snapshot, style=style, label=label, show=show))
+        key, _async(lambda: engine.badge_svg(snapshot, style=style, label=label, show=show, t=t))
     )
-    return _svg(str(body))
+    return _svg(str(body), t)
 
 
 @router.get(
@@ -202,10 +224,11 @@ async def widget_svg(
     if name not in STANDALONE_WIDGETS:
         raise ApiError(404, "unknown_widget", f"Widgets: {', '.join(STANDALONE_WIDGETS)}")
     record, snapshot = await _public_or_404(rt, user_id)
-    opts = engine.options_from_query(record.card, request.query_params)
+    t = image_language(request)
+    opts = engine.options_from_query(record.card, request.query_params, t=t)
     key = engine.cache_key(f"widget.svg.{name}", snapshot, opts)
     body = await engine.cache.get_or_create(key, lambda: engine.widget_svg(snapshot, name, opts))
-    return _svg(str(body))
+    return _svg(str(body), t)
 
 
 @router.get(
@@ -215,16 +238,17 @@ async def widget_html(
     user_id: str, name: str, request: Request, rt: Runtime = Depends(get_runtime)
 ) -> HTMLResponse:
     engine = _engine(rt)
+    t = page_language(request)
     if name not in STANDALONE_WIDGETS:
-        return _html(engine, engine.not_found_page(embed=True), status=404, frame=True)
+        return _html(engine, t, engine.not_found_page(embed=True, t=t), status=404, frame=True)
     found = await _public(rt, user_id)
     if found is None:
-        return _html(engine, engine.not_found_page(embed=True), status=404, frame=True)
+        return _html(engine, t, engine.not_found_page(embed=True, t=t), status=404, frame=True)
     record, snapshot = found
-    opts = engine.options_from_query(record.card, request.query_params)
+    opts = engine.options_from_query(record.card, request.query_params, t=t)
     if _truthy(request.query_params.get("fragment")):
-        return _html(engine, engine.widget_html_fragment(snapshot, name, opts), frame=True)
-    return _html(engine, engine.widget_page(snapshot, name, opts), frame=True)
+        return _html(engine, t, engine.widget_html_fragment(snapshot, name, opts), frame=True)
+    return _html(engine, t, engine.widget_page(snapshot, name, opts), frame=True)
 
 
 # ---------------------------------------------------------------------------- static files
@@ -298,10 +322,15 @@ async def preview(
 
     draft = replace(record, visibility=visibility, overrides=overrides, card=card)  # never persisted
     snapshot = await rt.snapshots.build(draft)
-    opts = engine.options(card)
+    t = page_language(request)
+    opts = engine.options(card, t=t)
     if fmt == "svg":
-        return _svg(await engine.card_svg(snapshot, opts), cache="no-store")
+        return _svg(await engine.card_svg(snapshot, opts), t, cache="no-store")
     return HTMLResponse(
         engine.preview_html(snapshot, opts),
-        headers={"Content-Security-Policy": engine.csp(sandbox=True), "Cache-Control": "no-store"},
+        headers={
+            "Content-Security-Policy": engine.csp(sandbox=True),
+            "Cache-Control": "no-store",
+            "Content-Language": t.lang,
+        },
     )

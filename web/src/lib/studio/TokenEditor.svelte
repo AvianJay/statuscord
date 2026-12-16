@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { choiceOptions, tokenValueProblem } from '#lib/card.js';
 	import { toColorInputValue } from '#lib/color.js';
+	import { tokenChoice, tokenLabel } from '#lib/i18n/backend.js';
 	import { fmt, t } from '#lib/i18n/index.js';
 	import type { ThemeSummary, ThemeToken } from '#lib/types.js';
 
@@ -41,9 +42,13 @@
 			{@const value = valueOf(key, token)}
 			{@const overridden = key in tokens}
 			{@const problem = overridden ? tokenValueProblem(token, value) : null}
-			{@const options = choiceOptions(token)}
+			{@const options = choiceOptions(token).map((option) => ({
+				...option,
+				label: tokenChoice(token.type === 'font' && option.value === 'rounded' ? 'roundedFont' : option.value, option.label)
+			}))}
+			{@const label = tokenLabel(key, token.label || key)}
 			<div class="token" class:overridden>
-				<label for={id}>{token.label || key}</label>
+				<label for={id}>{label}</label>
 				<div class="control">
 					{#if token.type === 'color'}
 						{@const pickable = toColorInputValue(value)}
@@ -52,7 +57,7 @@
 							value={pickable ?? '#000000'}
 							disabled={pickable === null}
 							oninput={(e) => set(key, token, e.currentTarget.value)}
-							aria-label={token.label || key}
+							aria-label={label}
 						/>
 						<input
 							{id}
@@ -90,7 +95,7 @@
 						class="btn btn-quiet btn-small"
 						disabled={!overridden}
 						onclick={() => reset(key)}
-						aria-label={fmt(t.studio.tokenReset, { label: token.label || key })}>↺</button
+						aria-label={fmt(t.studio.tokenReset, { label: label })}>↺</button
 					>
 				</div>
 				<p class="hint" id="{id}-hint">
@@ -99,7 +104,7 @@
 					{:else if problem === 'length'}
 						<span class="error">{fmt(t.studio.tokenInvalidLength, { min: token.min ?? 0, max: token.max ?? 9999 })}</span>
 					{:else}
-						{fmt(t.studio.tokenDefault, { value: token.default })}
+						{fmt(t.studio.tokenDefault, { value: tokenChoice(token.default, token.default) })}
 					{/if}
 				</p>
 			</div>

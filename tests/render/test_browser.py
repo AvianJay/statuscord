@@ -2,6 +2,7 @@
 
 import json
 import re
+from http.cookies import SimpleCookie
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -29,7 +30,17 @@ def page(render_client):
             if request.resource_type == "image":
                 return route.fulfill(body=image, content_type="image/svg+xml")
             return route.abort()
-        headers = {k: v for k, v in request.headers.items() if k in {"content-type", "x-csrf-token"}}
+        headers = {
+            k: v
+            for k, v in request.headers.items()
+            if k in {"content-type", "x-csrf-token", "accept-language"}
+        }
+        # Keep the offline TestClient login, forwarding only the browser's UI preference.
+        cookie = SimpleCookie(request.header_value("cookie") or "").get("statuscord_lang")
+        if cookie:
+            headers["cookie"] = "; ".join(
+                [*(f"{k}={v}" for k, v in client.cookies.items()), f"statuscord_lang={cookie.value}"]
+            )
         res = client.request(request.method, request.url, headers=headers, content=request.post_data_buffer)
         route.fulfill(status=res.status_code, headers=dict(res.headers), body=res.content)
 
@@ -89,7 +100,15 @@ def test_footer_navigation_across_frontends(page, monkeypatch):
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-def test_live_page_clears_card_on_revocation(page, render_client):
+@pytest.mark.parametrize(
+    ("lang", "message"),
+    [
+        ("en", "This Statuscord profile is not public."),
+        ("zh-TW", "這個 Statuscord 個人頁面未公開。"),
+        ("ja", "この Statuscord プロフィールは非公開です。"),
+    ],
+)
+def test_live_page_clears_card_on_revocation(page, render_client, lang, message):
     client, rt = render_client
 
     def subscribe(ws):
@@ -103,8 +122,8 @@ def test_live_page_clears_card_on_revocation(page, render_client):
         ws.send(json.dumps({"op": 1, "d": {"heartbeat_interval": 30000}}))
 
     page.route_web_socket(re.compile(".*"), subscribe)
-    page.goto(ORIGIN + "/@phin")
-    page.get_by_text("This Statuscord profile is not public.").wait_for()
+    page.goto(ORIGIN + f"/@phin?lang={lang}")
+    page.get_by_text(message).wait_for()
     assert page.locator(".sc-card, .sc-share").count() == 0
 
 
@@ -211,3 +230,48 @@ def test_review_v2_file_and_emojis(page, render_client, monkeypatch):
     assert saved["profile_effect"]["sku_id"] == "1234"
     assert "pronouns" not in saved["profile"] and "badge_directory" not in saved
     assert [row["name"] for row in saved["connections"]] == ["first"]
+
+
+@pytest.mark.skipif(not (WEB_BUILD / "200.html").is_file(), reason="Build the dashboard with npm run build")
+@pytest.mark.parametrize("width", [320, 390, 1280])
+def test_language_switch_across_frontends(page, monkeypatch, width):
+    """An explicit choice persists, but a shared URL does not overwrite it or discard edits."""
+    monkeypatch.setenv(BUILD_DIR_ENV, str(WEB_BUILD))
+    errors = []
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    page.set_viewport_size({"width": width, "height": 844})
+    page.goto(ORIGIN + "/?lang=ja")
+    page.get_by_label("言語", exact=True).select_option("zh-TW")
+    page.locator('html[lang="zh-TW"]').wait_for()
+    assert "statuscord_lang=zh-TW" in page.evaluate("document.cookie")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    page.goto(ORIGIN + "/dashboard")
+    page.get_by_role("heading", name="控制台", exact=True).wait_for()
+    draft = page.locator("#component-text")
+    draft.fill("Keep my unsaved Markdown")
+    page.get_by_label("語言", exact=True).select_option("ja")
+    page.get_by_role("heading", name="ダッシュボード", exact=True).wait_for()
+    page.locator('html[lang="ja"]').wait_for()
+    page.locator('#builder li[data-id="banner"]').get_by_text("バナー", exact=True).wait_for()
+    assert draft.input_value() == "Keep my unsaved Markdown"
+    assert "?lang=ja" in page.locator("#integrations").inner_text()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    page.goto(ORIGIN + "/legal?lang=en")
+    page.get_by_role("heading", name="Legal", exact=True).wait_for()
+    assert "statuscord_lang=ja" in page.evaluate("document.cookie")
+    page.goto(ORIGIN + "/privacy")
+    page.locator('html[lang="ja"]').wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    page.goto(ORIGIN + "/studio")
+    page.get_by_label("カードのレイアウト").select_option("compact")
+    frame = page.frame_locator('iframe[title="カードのプレビュー"]')
+    frame.locator('html[lang="ja"] .sc-card[data-layout="compact"]').wait_for()
+    page.get_by_label("言語", exact=True).select_option("zh-TW")
+    frame = page.frame_locator('iframe[title="卡片預覽"]')
+    frame.locator('html[lang="zh-TW"] .sc-card[data-layout="compact"]').wait_for()
+    assert page.get_by_label("卡片版面").input_value() == "compact"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not errors

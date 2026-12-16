@@ -9,7 +9,7 @@
 	import script from './self-export.js.txt?raw';
 
 	let { me }: { me: Me } = $props();
-	const i = t.importer;
+	const i = $derived(t.importer);
 	const saver = new SaveState();
 	let includeCatalog = $state(false);
 	let inspectAssets = $state(false);

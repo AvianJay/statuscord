@@ -69,7 +69,7 @@ def message_text(vm: CardVM, show: tuple[str, ...]) -> str:
         if vm.activities:
             parts.append(vm.activities[0].summary)
         elif vm.spotify:
-            parts.append(f"Listening to {vm.spotify.song}")
+            parts.append(vm.t("card.track", song=vm.spotify.song))
     return clean(" · ".join(p for p in parts if p), MAX_MESSAGE)
 
 
@@ -89,12 +89,12 @@ def _text(x: float, width: float, y: float, value: str, style: BadgeStyle, fill:
     return f'{shadow}<text {common} y="{y * 10:.0f}" fill="{fill}">{t}</text>'
 
 
-def _platform_icon(platform: str, status: str, x: float, y: float, size: float) -> str:
+def _platform_icon(platform: str, status: str, description: str, x: float, y: float, size: float) -> str:
     icon = PLATFORM_ICONS.get(platform)
     if icon is None:
         return ""
     color = STATUS_COLORS.get(status, STATUS_COLORS["offline"])
-    title = escape(f"{icon.label}: {status}")
+    title = escape(description)
     # A nested viewport also handles non-zero origins (e.g. Material Symbols' y=-960).
     return (
         f'<svg x="{x:.2f}" y="{y:.2f}" width="{size}" height="{size}" '
@@ -132,7 +132,7 @@ def render_badge(
     title = f"{label_text}: {message}" if label_text else message
     parts.append(
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{total}" height="{h}" viewBox="0 0 {total} {h}" '
-        f'role="img" aria-label="{escape(title)}"><title>{escape(title)}</title>'
+        f'lang="{vm.t.lang}" role="img" aria-label="{escape(title)}"><title>{escape(title)}</title>'
     )
     if st.gloss:
         parts.append(
@@ -170,7 +170,9 @@ def render_badge(
     parts.append("</g>")
     x += message_w + 4
     for p in platforms:
-        parts.append(_platform_icon(p.id, p.status, x, (h - st.icon) / 2, st.icon))
+        parts.append(
+            _platform_icon(p.id, p.status, f"{p.label}: {p.status_label}", x, (h - st.icon) / 2, st.icon)
+        )
         x += st.icon + 2
     parts.append("</svg>")
     return "".join(parts)

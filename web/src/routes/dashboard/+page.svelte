@@ -13,7 +13,7 @@
 	import ApiKeySection from '#lib/dashboard/ApiKeySection.svelte';
 	import DataSection from '#lib/dashboard/DataSection.svelte';
 
-	const sections = [
+	const sections = $derived([
 		['publication', t.dashboard.sections.publication],
 		['visibility', t.dashboard.sections.visibility],
 		['profile', t.dashboard.sections.profile],
@@ -23,11 +23,12 @@
 		['integrations', t.dashboard.sections.integrations],
 		['api-key', t.dashboard.sections.apiKey],
 		['data', t.dashboard.sections.data]
-	] as const;
+	] as const);
 
 	// `?joined=1|0` is added by the OAuth callback after "Add me to the server".
 	const joined = page.url.searchParams.get('joined');
-	let joinNotice = $state(joined === '1' ? t.notices.joined : joined === '0' ? t.notices.joinFailed : '');
+	let dismissed = $state(false);
+	const joinNotice = $derived(joined === '1' ? t.notices.joined : joined === '0' ? t.notices.joinFailed : '');
 </script>
 
 <svelte:head>
@@ -69,10 +70,10 @@
 				<p class="muted">{fmt(t.dashboard.greeting, { name: me.user.display_name })}</p>
 			</header>
 
-			{#if joinNotice}
+			{#if !dismissed && joinNotice}
 				<div class="callout {joined === '1' ? 'ok' : 'warn'} notice" role="status">
 					<p>{joinNotice}</p>
-					<button type="button" class="btn btn-quiet btn-small" onclick={() => (joinNotice = '')}>{t.notices.dismiss}</button>
+					<button type="button" class="btn btn-quiet btn-small" onclick={() => (dismissed = true)}>{t.notices.dismiss}</button>
 				</div>
 			{/if}
 

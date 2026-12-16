@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { themeName, themeDescription } from '#lib/i18n/backend.js';
 	import { t } from '#lib/i18n/index.js';
 	import type { ThemeSummary } from '#lib/types.js';
 
@@ -36,8 +37,8 @@
 				<span class="sw-bar"></span>
 			</span>
 			<span class="text">
-				<span class="name">{theme.name}</span>
-				{#if theme.description}<span class="desc">{theme.description}</span>{/if}
+				<span class="name">{themeName(theme.id, theme.name)}</span>
+				{#if theme.description}<span class="desc">{themeDescription(theme.id, theme.description)}</span>{/if}
 			</span>
 		</label>
 	{/each}

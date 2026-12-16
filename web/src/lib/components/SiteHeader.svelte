@@ -1,13 +1,23 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { session } from '#lib/session.svelte.js';
-	import { fmt, t } from '#lib/i18n/index.js';
+	import { replaceState } from '$app/navigation';
+	import { fmt, language, languages, selectLanguage, t } from '#lib/i18n/index.js';
 	import Mark from './Mark.svelte';
 
-	const links = [
+	const links = $derived([
 		{ href: '/dashboard', label: t.nav.dashboard },
 		{ href: '/studio', label: t.nav.studio }
-	];
+	]);
+
+	function chooseLanguage(value: string) {
+		selectLanguage(value);
+		if (page.url.searchParams.has('lang')) {
+			const url = new URL(page.url.href);
+			url.searchParams.set('lang', language.current);
+			replaceState(url, page.state);
+		}
+	}
 
 	function current(href: string): boolean {
 		const path = page.url.pathname;
@@ -30,6 +40,12 @@
 				{/each}
 			</ul>
 		</nav>
+		<select class="language" aria-label={t.nav.language} value={language.current}
+			onchange={(e) => chooseLanguage(e.currentTarget.value)}>
+			{#each Object.entries(languages) as [code, name]}
+				<option value={code} lang={code}>{name}</option>
+			{/each}
+		</select>
 		{#if session.me}
 			<div class="who" title={fmt(t.nav.signedInAs, { name: session.me.user.username })}>
 				{#if session.me.user.avatar_url}
@@ -98,6 +114,15 @@
 		box-shadow: inset 0 -2px 0 var(--signal);
 		border-radius: var(--r-m) var(--r-m) 2px 2px;
 	}
+	.language {
+		appearance: auto;
+		background-image: none;
+		font-size: var(--fs-small);
+		padding: 0.4rem;
+		width: auto;
+		flex-shrink: 0;
+		min-height: 2.25rem;
+	}
 	.who {
 		display: inline-flex;
 		align-items: center;
@@ -118,7 +143,7 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	@media (max-width: 40rem) {
+	@media (max-width: 46rem) {
 		.who-name {
 			display: none;
 		}
@@ -131,5 +156,16 @@
 		nav {
 			margin-right: auto;
 		}
+	}
+	@media (max-width: 30rem) {
+		.inner { width: calc(100% - 1rem); gap: 0.25rem; }
+		nav a { font-size: 0.85rem; padding-inline: 0.3rem; }
+		.language { font-size: 0.8rem; padding-inline: 0.2rem; }
+		.who { position: absolute; padding-left: 0; }
+		.who img { display: none; }
+	}
+	@media (max-width: 23rem) {
+		nav a { font-size: 0.75rem; padding-inline: 0.15rem; }
+		.language { font-size: 0.75rem; }
 	}
 </style>

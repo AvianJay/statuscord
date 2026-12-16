@@ -1,0 +1,10 @@
+<form class="sc-language" method="get">
+  {% for key, value in (overrides|default({})).items() %}<input type="hidden" name="{{ key }}" value="{{ value }}" />{% endfor %}
+  <select name="lang" aria-label="{{ t('nav.language') }}">
+    {% for code, name in languages.items() %}
+    <option value="{{ code }}" lang="{{ code }}"{% if code == t.lang %} selected{% endif %}>{{ name }}</option>
+    {% endfor %}
+  </select>
+  <noscript><button type="submit">{{ t('nav.apply') }}</button></noscript>
+</form>
+<script src="{{ static_url('language.js') }}" defer></script>

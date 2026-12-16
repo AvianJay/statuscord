@@ -1,10 +1,10 @@
 <script lang="ts">
 	import type { ComponentPreview } from '#lib/types.js';
 	import { intToHex } from '#lib/color.js';
-	import { fmt, t } from '#lib/i18n/index.js';
+	import { fmt, language, t } from '#lib/i18n/index.js';
 
 	let { preview }: { preview: ComponentPreview } = $props();
-	const i = t.builder;
+	const i = $derived(t.builder);
 	const block = $derived(preview.payload?.component);
 	const budget = $derived(preview.budget);
 	const names = (values: string[]) => values.map(id => i.modules[id as keyof typeof i.modules] ?? id).join(', ');
@@ -16,7 +16,7 @@
 		const time = /^<t:(\d+):R>$/.exec(value);
 		const link = /^\[([^\]]+)\]\((https:\/\/.+)\)$/.exec(value);
 		if (emoji) return { image: 'https://cdn.discordapp.com/emojis/' + emoji[3] + (emoji[1] ? '.gif' : '.png'), value: emoji[2] };
-		if (time) return { value: new Date(Number(time[1]) * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
+		if (time) return { value: new Date(Number(time[1]) * 1000).toLocaleTimeString(language.current, { hour: '2-digit', minute: '2-digit' }) };
 		if (link) return { url: link[2], value: link[1] };
 		if (value.startsWith('https://')) return { url: value, value };
 		if (value.startsWith('<https://')) return { url: value.slice(1, -1), value: value.slice(1, -1) };

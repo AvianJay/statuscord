@@ -79,11 +79,11 @@
     if (this.ws) this.ws.close();
     var message = document.createElement("div");
     message.className = "sc-embed-empty";
-    message.textContent = "This Statuscord profile is not public.";
+    message.textContent = document.body.dataset.scPrivate || "This Statuscord profile is not public.";
     this.root.replaceChildren(message);
     var links = document.querySelector(".sc-share");
     if (links) links.remove();
-    document.title = "Profile unavailable · Statuscord";
+    document.title = document.body.dataset.scUnavailable || "Profile unavailable · Statuscord";
   };
 
   Live.prototype.refresh = function () {

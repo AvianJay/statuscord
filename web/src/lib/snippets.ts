@@ -1,5 +1,6 @@
 // Integration snippets generated from the user's links. Pure functions (no DOM), unit-tested.
 
+import type { Locale } from './i18n/locale.svelte.js';
 import type { Links } from './types.js';
 
 export type SnippetLanguage = 'markdown' | 'html' | 'shell' | 'javascript';
@@ -16,6 +17,7 @@ export interface SnippetInput {
 	/** Display name used in alt text. */
 	name: string;
 	pngEnabled?: boolean;
+	locale?: Locale;
 	altCard?: string;
 	altBadge?: string;
 	iframeTitle?: string;
@@ -91,7 +93,18 @@ export function kvExample(links: Links, userId: string, apiKey: string, key = 'l
 }
 
 export function buildSnippets(input: SnippetInput): Snippet[] {
-	const { links, userId } = input;
+	const { locale, userId } = input;
+	const links = { ...input.links };
+	// Keep English snippets and canonical profile/API URLs stable. Images and iframes
+	// need an explicit locale because their host page may have no Statuscord cookies.
+	if (locale && locale !== 'en') {
+		for (const key of ['card_svg', 'badge_svg', 'card_png', 'embed'] as const) {
+			const [path, query] = links[key].split('?', 2);
+			const params = new URLSearchParams(query);
+			params.set('lang', locale);
+			links[key] = path + '?' + params;
+		}
+	}
 	const altCard = input.altCard ?? 'Discord presence';
 	const altBadge = input.altBadge ?? 'Discord status';
 	const iframeTitle = input.iframeTitle ?? altCard;

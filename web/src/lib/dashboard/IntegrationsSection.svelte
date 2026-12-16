@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { fmt, t } from '#lib/i18n/index.js';
+	import { fmt, language, t } from '#lib/i18n/index.js';
 	import { apiHost, buildSnippets } from '#lib/snippets.js';
 	import CopyBlock from '#lib/components/CopyBlock.svelte';
 	import type { Me } from '#lib/types.js';
@@ -9,6 +9,7 @@
 	let snippets = $derived(
 		buildSnippets({
 			links: me.links,
+			locale: language.current,
 			userId: me.user.id,
 			name: me.profile.display_name || me.user.display_name,
 			pngEnabled: me.png_enabled,

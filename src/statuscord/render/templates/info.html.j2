@@ -4,7 +4,8 @@
 <div class="sc-page-bg" aria-hidden="true"></div>
 <header class="sc-topbar">
   <a class="sc-brand" href="/">{{ logo }}<span>Statuscord</span></a>
-  <nav><a href="/dashboard">Dashboard</a></nav>
+  <nav><a href="/dashboard">{{ t('nav.dashboard') }}</a></nav>
+  {% include "_language.html.j2" %}
 </header>
 <main class="sc-hero sc-hero--small sc-info">
   <h1>{% block heading %}{% endblock %}</h1>

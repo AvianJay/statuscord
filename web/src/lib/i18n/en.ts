@@ -1,6 +1,4 @@
-// Every user-facing string of the dashboard and Card Studio lives here, so translations
-// (zh-TW first) can be added as sibling files with the same shape. Placeholders use `{name}`
-// and are filled with `fmt()` from ./index.ts.
+// Reference catalog for the dashboard and Card Studio. Keep keys and {placeholders} in sync.
 
 export const en = {
 	meta: {
@@ -13,6 +11,7 @@ export const en = {
 		tagline: 'Your presence. Everywhere.'
 	},
 	nav: {
+		language: 'Language',
 		label: 'Main',
 		dashboard: 'Dashboard',
 		studio: 'Card Studio',

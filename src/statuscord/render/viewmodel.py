@@ -16,23 +16,9 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from ..models.presence import PLATFORM_ORDER, Activity, ActivityType, Status
 from ..models.snapshot import UserSnapshot
 from . import markdown
+from .i18n import ENGLISH, Translator
 from .text import clean, color_hex, format_clock, format_date
 
-STATUS_LABELS = {
-    "online": "Online",
-    "idle": "Idle",
-    "dnd": "Do Not Disturb",
-    "offline": "Offline",
-    "streaming": "Streaming",
-}
-PLATFORM_LABELS = {"desktop": "Desktop", "mobile": "Mobile", "web": "Web", "embedded": "Console", "vr": "VR"}
-ACTIVITY_HEADINGS = {
-    ActivityType.PLAYING: "Playing",
-    ActivityType.STREAMING: "Streaming",
-    ActivityType.LISTENING: "Listening to",
-    ActivityType.WATCHING: "Watching",
-    ActivityType.COMPETING: "Competing in",
-}
 _ALLOWED_IMAGE_HOSTS = ("cdn.discordapp.com", "media.discordapp.net", "i.scdn.co", "i.ytimg.com",
                         "static-cdn.jtvnw.net")  # fmt: skip
 
@@ -206,6 +192,7 @@ class CardVM:
     spotify: SpotifyVM | None
     presence_known: bool
     now_ms: int
+    t: Translator = ENGLISH
     profile_notes: list[str] = field(default_factory=list)
     raw: dict[str, Any] = field(default_factory=dict)
 
@@ -228,7 +215,7 @@ class CardVM:
         if self.activities:
             parts.append(self.activities[0].summary)
         if self.spotify:
-            parts.append(f"Listening to {self.spotify.song} by {self.spotify.artists}")
+            parts.append(self.t("card.trackArtist", song=self.spotify.song, artists=self.spotify.artists))
         return " · ".join(p for p in parts if p)
 
     def backdrop_url(self) -> str | None:
@@ -274,7 +261,7 @@ def _decoration_static(url: str) -> str:
     return url if "passthrough=" in url else with_query(url, passthrough="false")
 
 
-def _badge_vm(badge: Any) -> BadgeVM:
+def _badge_vm(badge: Any, t: Translator) -> BadgeVM:
     name = clean(badge.name, 80)
     source = str(badge.source)
     title = name
@@ -282,10 +269,10 @@ def _badge_vm(badge: Any) -> BadgeVM:
         detail = badge.reported
         fields = [clean(detail.description, 200)]
         for label, value in (
-            ("Tier", detail.tier),
-            ("Rarity", detail.rarity),
-            ("Unlocked", detail.unlocked_at),
-            ("Since", detail.since),
+            (t("card.tier"), detail.tier),
+            (t("card.rarity"), detail.rarity),
+            (t("card.unlocked"), detail.unlocked_at),
+            (t("card.since"), detail.since),
         ):
             if value is not None:
                 fields.append(f"{label}: {clean(value, 64)}")
@@ -313,18 +300,19 @@ def _timer(start: int | None, end: int | None, now_ms: int) -> tuple[str, str]:
     return "", ""
 
 
-def _activity_vm(activity: Activity, now_ms: int) -> ActivityVM:
+def _activity_vm(activity: Activity, now_ms: int, t: Translator) -> ActivityVM:
     try:
-        heading = ACTIVITY_HEADINGS.get(ActivityType(activity.type), "Playing")
+        kind = ActivityType(activity.type)
     except ValueError:
-        heading = "Playing"
+        kind = ActivityType.PLAYING
+    heading = t("activity.playing" if kind == ActivityType.CUSTOM else f"activity.{kind.name.lower()}")
     ts = activity.timestamps
     start = ts.start if ts and ts.start else None
     end = ts.end if ts and ts.end else None
     timer_text, timer_kind = _timer(start, end, now_ms)
     party = ""
     if activity.party and activity.party.current and activity.party.max:
-        party = f"{activity.party.current} of {activity.party.max}"
+        party = t("card.party", current=activity.party.current, maximum=activity.party.max)
     progress = None
     duration_text = elapsed_text = ""
     if start and end and end > start:
@@ -336,7 +324,7 @@ def _activity_vm(activity: Activity, now_ms: int) -> ActivityVM:
     return ActivityVM(
         type=int(activity.type),
         heading=heading,
-        name=clean(activity.name, 128) or "Unknown activity",
+        name=clean(activity.name, 128) or t("card.noActivity"),
         details=clean(activity.details, 128),
         state=clean(activity.state, 128),
         party=party,
@@ -371,7 +359,7 @@ def _status_mobile(status: str, platforms: dict[str, Status]) -> bool:
     return not any(v == Status.ONLINE for k, v in platforms.items() if k != "mobile")
 
 
-def build_view(snapshot: UserSnapshot, *, now_ms: int | None = None) -> CardVM:
+def build_view(snapshot: UserSnapshot, *, now_ms: int | None = None, t: Translator = ENGLISH) -> CardVM:
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     profile = snapshot.profile
     presence = snapshot.presence
@@ -426,9 +414,9 @@ def build_view(snapshot: UserSnapshot, *, now_ms: int | None = None) -> CardVM:
     platforms = [
         PlatformVM(
             id=p,
-            label=PLATFORM_LABELS.get(p, p),
+            label=t(f"platform.{p}"),
             status=presence.platforms[p].value,
-            status_label=STATUS_LABELS.get(presence.platforms[p].value, ""),
+            status_label=t(f"status.{presence.platforms[p].value}"),
         )
         for p in PLATFORM_ORDER
         if p in presence.platforms
@@ -446,7 +434,7 @@ def build_view(snapshot: UserSnapshot, *, now_ms: int | None = None) -> CardVM:
         if text or emoji:
             custom = CustomStatusVM(text=text, emoji=emoji)
 
-    activities = [_activity_vm(a, now_ms) for a in presence.rich_activities()[:4]]
+    activities = [_activity_vm(a, now_ms, t) for a in presence.rich_activities()[:4]]
 
     spotify = None
     sp = presence.spotify
@@ -462,7 +450,7 @@ def build_view(snapshot: UserSnapshot, *, now_ms: int | None = None) -> CardVM:
             elapsed_text = format_clock(min(max(0, now_ms - start), end - start))
         artists = ", ".join(clean(a, 64) for a in sp.artists if a) or clean(sp.artist.replace(";", ","), 128)
         spotify = SpotifyVM(
-            song=clean(sp.song, 128) or "Unknown track",
+            song=clean(sp.song, 128) or t("card.noTrack"),
             artists=artists,
             album=clean(sp.album, 128),
             art_url=_image_url(sp.album_art_url),
@@ -475,14 +463,20 @@ def build_view(snapshot: UserSnapshot, *, now_ms: int | None = None) -> CardVM:
         )
 
     notes = [f"{a.type} · {a.name}" for a in profile.connected_accounts]
-    for name, item in (("Nitro", profile.nitro), ("Boost", profile.boost)):
+    for name, item in (("Nitro", profile.nitro), (t("card.boost"), profile.boost)):
         if item:
             details = [
                 f"{label} {value}"
                 for label, value in (
-                    ("since", item.since[:10] if item.since else None),
-                    ("tier", item.tier),
-                    ("unlocked", item.unlocked_at[:10] if item.unlocked_at else None),
+                    (
+                        t("card.since").lower(),
+                        item.since[:10] if item.since else None,
+                    ),
+                    (t("card.tier").lower(), item.tier),
+                    (
+                        t("card.unlocked").lower(),
+                        item.unlocked_at[:10] if item.unlocked_at else None,
+                    ),
                 )
                 if value is not None
             ]
@@ -492,7 +486,12 @@ def build_view(snapshot: UserSnapshot, *, now_ms: int | None = None) -> CardVM:
         for cosmetic in profile.cosmetics:
             name = cosmetic.name or cosmetic.label
             if name and cosmetic.type != "nameplate":
-                notes.append(f"{cosmetic.type.replace('_', ' ').title()} · {name}")
+                kind = (
+                    t(f"card.{cosmetic.type}")
+                    if cosmetic.type in ("avatar_decoration", "profile_effect", "profile_frame")
+                    else cosmetic.type.replace("_", " ").title()
+                )
+                notes.append(f"{kind} · {name}")
 
     return CardVM(
         user_id=snapshot.user_id,
@@ -508,13 +507,13 @@ def build_view(snapshot: UserSnapshot, *, now_ms: int | None = None) -> CardVM:
         name_colors=_names_colors(profile.display_name_styles),
         decoration=decoration,
         server_tag=server_tag,
-        badges=[_badge_vm(b) for b in profile.badges],
+        badges=[_badge_vm(b, t) for b in profile.badges],
         bio=clean(profile.bio, 1000, multiline=True),
         links=links,
-        member_since=format_date(profile.created_at),
+        member_since=format_date(profile.created_at, lang=t.lang),
         member_since_iso=profile.created_at.date().isoformat(),
         status=status,
-        status_label=STATUS_LABELS.get(status, "Offline"),
+        status_label=t(f"status.{status}"),
         status_mobile=_status_mobile(status, presence.platforms),
         platforms=platforms,
         custom_status=custom,
@@ -522,5 +521,6 @@ def build_view(snapshot: UserSnapshot, *, now_ms: int | None = None) -> CardVM:
         spotify=spotify,
         presence_known=snapshot.presence_known,
         now_ms=now_ms,
+        t=t,
         profile_notes=[clean(n, 320) for n in notes],
     )

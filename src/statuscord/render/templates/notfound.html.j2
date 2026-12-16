@@ -1,17 +1,17 @@
 {% extends "base.html.j2" %}
-{% block title %}Not found · Statuscord{% endblock %}
+{% block title %}{{ t('notfound.title') }} · Statuscord{% endblock %}
 {% block head %}<meta name="robots" content="noindex" />{% endblock %}
 {% block body_class %}{% if embed %}sc-embed{% else %}sc-page sc-page--notfound{% endif %}{% endblock %}
 {% block body %}
 {% if embed %}
-<div class="sc-embed-empty">This Statuscord profile is not public.</div>
+<div class="sc-embed-empty">{{ t('notfound.embed') }}</div>
 {% else %}
 <div class="sc-page-bg" style="--sc-page-accent:#4e5058" aria-hidden="true"></div>
-<header class="sc-topbar"><a class="sc-brand" href="/">{{ logo }}<span>Statuscord</span></a></header>
+<header class="sc-topbar"><a class="sc-brand" href="/">{{ logo }}<span>Statuscord</span></a>{% include "_language.html.j2" %}</header>
 <main class="sc-hero sc-hero--small">
-  <h1>Profile not found</h1>
-  <p class="sc-lede">This profile does not exist or its owner has not made it public.</p>
-  <p><a class="sc-cta sc-cta--ghost" href="/">Go to Statuscord</a></p>
+  <h1>{{ t('notfound.heading') }}</h1>
+  <p class="sc-lede">{{ t('notfound.lead') }}</p>
+  <p><a class="sc-cta sc-cta--ghost" href="/">{{ t('notfound.back') }}</a></p>
 </main>
 {% include "_footer.html.j2" %}
 {% endif %}

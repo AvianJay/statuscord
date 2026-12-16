@@ -1,6 +1,7 @@
 // Thin client for the dashboard API. Session cookies are same-origin; every write echoes the
 // session's CSRF token in the `X-CSRF-Token` header.
 
+import { apiError } from './i18n/backend.js';
 import type {
 	CardConfig,
 	ComponentLayout,
@@ -124,9 +125,10 @@ export const api = {
 	deleteMe: () => json<void>('DELETE', '/api/me'),
 	logout: () => json<void>('POST', '/auth/logout'),
 	/** Returns the rendered card as text (HTML document or SVG markup). */
-	preview: async (req: PreviewRequest, signal?: AbortSignal): Promise<string> => {
+	preview: async (req: PreviewRequest, signal?: AbortSignal, lang?: string): Promise<string> => {
 		const accept = req.format === 'svg' ? 'image/svg+xml' : 'text/html';
-		const res = await send('POST', '/api/me/preview', req, { signal, accept });
+		const path = '/api/me/preview' + (lang ? '?lang=' + encodeURIComponent(lang) : '');
+		const res = await send('POST', path, req, { signal, accept });
 		return res.text();
 	}
 };
@@ -137,7 +139,7 @@ export function describeError(err: unknown, messages: { network: string; rateLim
 		if (err.status === 0) return messages.network;
 		if (err.status === 429) return messages.rateLimited;
 		if (err.code === 'invalid_csrf') return messages.forbidden;
-		return err.message;
+		return apiError(err.code, err.message);
 	}
 	if (err instanceof Error) return err.message;
 	return String(err);

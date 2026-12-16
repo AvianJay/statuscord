@@ -10,18 +10,18 @@
 {%- elif name == "platforms" -%}
 <div class="sc-widget-platforms">
 {%- for p in vm.platforms %}<span class="sc-platform-item">{{ platform_icon(p.id, p.status, p.label ~ ": " ~ p.status_label) }}<span>{{ p.label }}</span></span>
-{%- else %}<span class="sc-empty">Not connected</span>{% endfor -%}
+{%- else %}<span class="sc-empty">{{ t('card.noPlatforms') }}</span>{% endfor -%}
 </div>
 {%- elif name == "avatar" -%}
 <div class="sc-widget-avatar">{{ c.avatar_block() }}</div>
 {%- elif name == "custom_status" -%}
-<div class="sc-widget-bubble">{% if vm.custom_status %}{{ c.cs_content() }}{% else %}<span class="sc-empty">No custom status</span>{% endif %}</div>
+<div class="sc-widget-bubble">{% if vm.custom_status %}{{ c.cs_content() }}{% else %}<span class="sc-empty">{{ t('card.noStatus') }}</span>{% endif %}</div>
 {%- elif name == "activity" -%}
-<div class="sc-widget-box">{% if vm.activities %}{{ c.activity_card(vm.activities[0]) }}{% else %}<div class="sc-section sc-surface"><div class="sc-empty">Not playing anything right now</div></div>{% endif %}</div>
+<div class="sc-widget-box">{% if vm.activities %}{{ c.activity_card(vm.activities[0]) }}{% else %}<div class="sc-section sc-surface"><div class="sc-empty">{{ t('card.notPlaying') }}</div></div>{% endif %}</div>
 {%- elif name == "spotify" -%}
-<div class="sc-widget-box">{% if vm.spotify %}{{ c.spotify_card() }}{% else %}<div class="sc-section sc-surface"><div class="sc-empty">Not listening to Spotify</div></div>{% endif %}</div>
+<div class="sc-widget-box">{% if vm.spotify %}{{ c.spotify_card() }}{% else %}<div class="sc-section sc-surface"><div class="sc-empty">{{ t('card.notListening') }}</div></div>{% endif %}</div>
 {%- elif name == "badges" -%}
-{%- if vm.badges %}{{ c.badges_row() }}{% else %}<div class="sc-badges"><span class="sc-badge-more">No badges</span></div>{% endif -%}
+{%- if vm.badges %}{{ c.badges_row() }}{% else %}<div class="sc-badges"><span class="sc-badge-more">{{ t('card.noBadges') }}</span></div>{% endif -%}
 {%- endif -%}
 </div>
 {%- endmacro -%}

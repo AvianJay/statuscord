@@ -25,6 +25,8 @@ previews and native Discord **Component Embeds** (Components V2 link previews).
 - **Privacy first** — explicit, recorded opt-in; joining the server never publishes anything; per-field
   visibility; revocation at the origin; account deletion; no presence history or user-supplied Discord tokens.
 - **Dashboard & Card Studio** — Discord OAuth2 login, consent, visibility, customization, snippets, API keys.
+- **[Languages](docs/dashboard.md#languages)** — English, Traditional Chinese (繁體中文) and Japanese (日本語)
+  across public pages, dashboard, Card Studio and [embeds](docs/rendering.md#languages).
 
 ## Quick start (development)
 
