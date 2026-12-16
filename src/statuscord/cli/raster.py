@@ -108,17 +108,33 @@ def add_render_parser(sub: Any) -> None:
         dest="fmt",
         help="file format(s) to write (default: png)",
     )
+    p.add_argument(
+        "--brands",
+        action="store_true",
+        help="render the brand_<type> connection emojis instead (needs `assets brands fetch`)",
+    )
+    p.add_argument(
+        "--brand-dir", metavar="DIR", help="brand source directory (default: <data_dir>/assets/brands)"
+    )
     p.set_defaults(handler=cmd_render)
 
 
 def cmd_render(args: argparse.Namespace, settings: Settings, **_: Any) -> int:
-    out_dir = Path(args.out) if args.out else settings.data_dir / "assets" / "emoji"
+    brands = getattr(args, "brands", False)
+    default_out = settings.data_dir / "assets" / ("brand-emoji" if brands else "emoji")
+    out_dir = Path(args.out) if args.out else default_out
     size: int = args.size
+    if brands:
+        from .brands_cmd import brand_specs_or_fail
+
+        specs = brand_specs_or_fail(settings, getattr(args, "brand_dir", None))
+    else:
+        specs = canonical_emoji_specs()
     formats = ("png", "svg") if args.fmt == "both" else (args.fmt,)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     entries: list[dict[str, Any]] = []
-    for spec in canonical_emoji_specs():
+    for spec in specs:
         svg = spec.svg(size)
         for fmt in formats:
             data = rasterize(svg, size) if fmt == "png" else svg.encode("utf-8")

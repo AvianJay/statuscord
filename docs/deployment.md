@@ -11,7 +11,10 @@
    if you enable auto-join, Create Instant Invite). Put the server ID in `STATUSCORD_DISCORD_HOME_GUILD_IDS`.
 5. Register slash commands: `statuscord discord sync-commands` (see `statuscord --help`).
 6. Application Emojis for per-platform indicators: `statuscord assets emoji sync` (dry run) then `--apply`, or
-   import IDs of emojis you uploaded by hand with `statuscord assets emoji import`.
+   import IDs of emojis you uploaded by hand with `statuscord assets emoji import`. On a fresh deployment of an
+   application that already has its emojis, rebuild the registry by name instead (read-only on Discord, never
+   uploads): `statuscord assets emoji restore --apply`
+   (Docker: `docker compose run --rm statuscord statuscord assets emoji restore --apply`).
 
 Never commit tokens. `.env`, `rawcurlfetch.txt`, HAR files and `data/` are git-ignored.
 

@@ -31,7 +31,7 @@ by ID with a supported directory array or `user_badges`/`badges`/`items` envelop
 records are ignored. These extensions, tier/rarity keys, store coverage and CSS selectors are
 **experimental**, tested against synthetic inputs, not a captured signed-in user's response. Missing
 dates, progression, rarity, unknown forms or incomplete coverage are not inferred. Connection export
-requires visibility 1 and no revocation; only service name and public label are retained. Link export
+requires visibility 1 and no revocation; only service type, public label and public account ID are retained (the ID lets Steam, YouTube, Spotify and Roblox connections link to their public profile). Link export
 excludes credentials, query and fragment. No raw profile, contact ID, private metadata, activity, login
 field, raw API error or session object belongs in the file. Tests exercise credential canaries and
 account switching. As with any visible free text, check the export yourself for sensitive information:

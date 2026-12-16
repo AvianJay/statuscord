@@ -81,7 +81,7 @@
     const accounts = profile?.connected_accounts ?? cached?.connectedAccounts;
     if (Array.isArray(accounts)) output.connected_accounts = accounts
       .filter(a => key(a?.type) && text(a.name) && a.visibility === 1 && !a.revoked)
-      .map(a => ({ type: key(a.type), name: text(a.name) }));
+      .map(a => ({ type: key(a.type), name: text(a.name), id: key(a.id) }));
     const links = data?.links ?? cached?.links;
     if (Array.isArray(links)) output.links = links.flatMap(l => {
       try {

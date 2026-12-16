@@ -182,7 +182,7 @@ Version 1 only, no extra or duplicate keys. `400` invalid data or mismatched acc
 ```
 
 All fields after the account ID are optional; include at least one. Bio ≤400 characters, pronouns ≤40,
-two 24-bit theme colors, ≤256 unique badges, ≤32 cosmetics, ≤32 connected accounts (`type` and `name`),
+two 24-bit theme colors, ≤256 unique badges, ≤32 cosmetics, ≤32 connected accounts (`type`, `name`, optional public `id`),
 ≤8 links (`label`, HTTPS `url`, optional Unicode `emoji`). Badge `id` is required. Optional badge fields:
 `name`, `description`, `icon` (hash only), `rarity`, `category`, and the same progression fields as
 `nitro` and `boost`: `since`, `tier`, `unlocked_at`, `next_unlocked_at`, `progress`, `target`.
@@ -195,16 +195,25 @@ Dates are ISO strings. Cosmetics require `type` and at least one of `id`, `sku_i
 ```json
 {
   "version": 1,
-  "modules": ["banner","identity","platforms","badges","bio","custom_status","activities","markdown","links"],
+  "modules": ["banner","identity","platforms","badges","bio","custom_status","activities","markdown","links","connections"],
   "avatar": true, "accent_color": null, "max_badges": 6, "max_activities": 3,
   "badges": null, "activities": null, "markdown": "**Hello**", "profile_links": true,
-  "links": [{"label":"Site","url":"https://example.org/","emoji":"🌱"}]
+  "links": [{"label":"Site","url":"https://example.org/","emoji":"🌱"}],
+  "connection_icons_only": false
 }
 ```
 
 Each enabled module appears once in order. Selection `null` follows the visible profile, `[]` selects
 none, otherwise provide ordered IDs from the preview's `badges` and `activities` options. Counts:
-0–32 badges and 0–10 activities. Up to 1,000 Markdown characters, four custom links. The preview returns
+0–32 badges and 0–10 activities. Up to 1,000 Markdown characters, four custom links. The `connections` module (last by
+default) renders connected accounts as link buttons with their `brand_<type>` Application Emoji. The URL is
+built from fixed per-service templates, so arbitrary links are impossible. Accounts without a derivable public
+URL (for example PlayStation, or Steam without its public ID) are listed on one small text line instead.
+`connection_icons_only: true` drops the label from buttons that have a brand emoji (accounts without one keep
+"Service: name"); labelled buttons also shrink to icon-only before accounts are dropped to fit. The built-in
+Discord button carries the `brand_discord` Application Emoji (registry entry, else Statuscord's
+`1582700814500102294`) when application emoji are enabled.
+Hiding `links` in visibility settings also hides connected accounts. The preview returns
 `layout`, `payload` (null for Open Graph fallback), options and `budget` (serialized bytes, components,
 gallery items, text length and reduced/omitted module names). Only the resulting Component Embed, not
 hidden settings, goes to Discord. See [packing rules](rendering.md#component-link-layout).

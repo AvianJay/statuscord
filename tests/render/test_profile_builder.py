@@ -197,8 +197,11 @@ def test_presets_and_priority(owner, tmp_path):
     rows = root["components"]
     assert root["accent_color"] == 3092790
     assert rows[0]["type"] == 12 and rows[1]["type"] == 9 and rows[1]["accessory"]["type"] == 11
-    assert rows[-1]["components"][0]["url"] == f"https://discord.com/users/{USER_ID}"
-    assert rows[-1]["components"][1]["emoji"] == {"name": "💡"}
+    link_rows = [r for r in rows if r["type"] == 1]
+    assert link_rows[0]["components"][0]["url"] == f"https://discord.com/users/{USER_ID}"
+    assert link_rows[0]["components"][1]["emoji"] == {"name": "💡"}
+    # Connected accounts are the bottom module by default.
+    assert rows[-1]["type"] == 1 and rows[-1]["components"][0]["url"].startswith("https://github.com/")
     assert "Award2" in str(rows) and "Award3" not in str(rows)
     assert len(client.get(f"/v1/users/{USER_ID}/profile").json()["data"]["badges"]) == 23
     layout = {

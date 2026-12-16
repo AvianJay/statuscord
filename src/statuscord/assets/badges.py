@@ -173,9 +173,16 @@ class BadgeCatalog:
     def with_claims(self, badges: list[Badge], claims: list[BadgeClaim]) -> list[Badge]:
         """Merge extensions by id. A user claim can never overwrite verified fields."""
         known = {b.id: b for b in badges}
+        # Flag and Nitro badges are verifiable through Discord itself, so a user claim may annotate one the
+        # user actually has but can never introduce one (no "Discord Staff" look-alikes by id or icon).
+        reserved = [*self.flags.values(), self.premium_def]
+        reserved_ids = {d.id for d in reserved}
+        reserved_icons = {d.icon_hash.lower() for d in reserved if d.icon_hash}
         for item in claims:
             if item.id in known:
                 known[item.id] = known[item.id].model_copy(update={"reported": item})
+                continue
+            if item.id in reserved_ids or (item.icon and item.icon.lower() in reserved_icons):
                 continue
             catalog = self.declarable.get(item.id)
             known[item.id] = Badge(

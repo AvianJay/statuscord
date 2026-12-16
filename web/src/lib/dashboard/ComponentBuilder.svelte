@@ -137,6 +137,8 @@
 						</div>
 					{/each}
 					<button type="button" class="btn" disabled={draft.links.length >= 4} onclick={() => draft.links.push({label: '', url: '', emoji: null})}>{t.profile.addLink}</button>
+					<h3>{i.modules.connections}</h3>
+					<Switch label={i.connectionIconsOnly} bind:checked={draft.connection_icons_only} />
 				</div>
 			{/key}
 		</div>

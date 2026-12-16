@@ -512,7 +512,7 @@ Server-render this in the profile page `<head>`; never inject it client-side ([L
    - Upload once via `POST /applications/{id}/emojis`. Limits: ≤ 2,000 per app, ≤ 256 KiB, 128×128 image, JPEG/PNG/GIF/WebP/AVIF ([EMO]). Names: alphanumeric and underscore, ≥ 2 chars ([SUP-EMO]), ≤ 32 per discord.py ([dpy-api]).
    - Keep a manifest of `badge_key → {id, name, animated}`.
    - Use `<:name:id>` / `<a:name:id>` in Text Display, and `{"id","name","animated"}` on link buttons ([CREF], [REF]).
-   - **Component embeds:** this rendering is community-observed only ([fx-src], [dce-readme]). Put it behind a feature flag and verify it on desktop, web, iOS and Android.
+   - **Component embeds:** this rendering is community-observed only ([fx-src], [dce-readme]). Put it behind a feature flag and verify it on desktop, web, iOS and Android. *Update 2026-12-16: the Statuscord owner verified that application-owned emojis render on link-preview buttons.*
    - **Bot messages:** officially supported, with no `USE_EXTERNAL_EMOJIS` needed ([EMO]).
 3. **Tier 2: a user's own custom-status emoji** (an arbitrary guild emoji). Do not rely on `<:name:id>`; rendering of non-app guild emoji in component embeds is undocumented. Options:
    - (a) Show `:name:` as plain text.

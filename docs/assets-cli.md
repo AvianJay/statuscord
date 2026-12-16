@@ -17,6 +17,7 @@ working directory (see `src/statuscord/config.py`). The CLI **never prints token
 | `assets render` | no | `--out` directory |
 | `assets emoji list` | `GET` only | no |
 | `assets emoji sync` | `GET`; `POST` only with `--apply` | registry, only with `--apply` |
+| `assets emoji restore` | `GET` only | registry, only with `--apply` |
 | `assets emoji import` | no | registry |
 
 Exit status: `0` success, `1` error or configuration problems, `2` usage error / invalid configuration.
@@ -108,6 +109,22 @@ $ uv run statuscord assets render --format svg             # no resvg needed
 }
 ```
 
+## `assets brands` (connection brand emojis)
+
+```bash
+statuscord assets brands list [-v]        # documented services, sources, licenses, guideline notes
+statuscord assets brands fetch            # download pinned SVGs into <data_dir>/assets/brands, verify sha256
+statuscord assets render --brands --format both   # 128x128 transparent PNGs -> <data_dir>/assets/brand-emoji
+statuscord assets emoji sync --brands     # dry run
+statuscord assets emoji sync --brands --apply
+```
+
+`--brands` uploads one `brand_<type>` emoji per available service through the same sync path as the status
+emojis. It skips names that already exist, retries on HTTP 429, uploads sequentially, saves the registry after
+every upload, and never edits or deletes. A missing or tampered source file stops the command instead of
+being skipped. See [assets-and-licensing.md](assets-and-licensing.md#connection-brand-emojis) for sources and
+brand rules.
+
 ## `assets emoji list`
 
 Requires `STATUSCORD_DISCORD_BOT_TOKEN` and `STATUSCORD_DISCORD_APPLICATION_ID`. Lists the
@@ -118,7 +135,7 @@ expected set. Read-only.
 $ uv run statuscord assets emoji list [--registry PATH]
 NAME                 STATE         APP ID                REGISTRY ID           NOTE
 desktop_online       ok            1311111111111111111   1311111111111111111
-desktop_idle         unregistered  1311111111111111112   -                     on Discord but not in the registry (run sync --apply)
+desktop_idle         unregistered  1311111111111111112   -                     not in the registry (run restore --apply)
 vr_online            external      -                     1311111111111111198   manual id is not an application emoji (guild emoji?)
 status_online        missing       -                     -
 ...
@@ -130,6 +147,28 @@ States: `ok`, `missing` (neither on Discord nor in the registry), `unregistered`
 recorded), `id-mismatch` (registry id differs from the application emoji with that name),
 `renamed` (registry id is an application emoji with another name), `external` (manual id that is not
 an application emoji), `stale` (synced id no longer exists on the application).
+
+The expected set is the 25 canonical names plus every `brand_<type>` name (all documented connection services,
+including those without a licensed source) and `brand_discord`. Missing brand rows carry a hint: fetch and sync
+for available brands, or upload by hand and run `restore` for the others.
+
+## `assets emoji restore`
+
+Rebuilds the registry from the application's existing emojis **by name**, for a fresh deployment of an
+application that already has its emojis (the registry lives in the gitignored data directory). It only sends
+`GET /applications/{id}/emojis`; it never renders or uploads, so it cannot create duplicates. **Dry run by
+default.**
+
+```console
+$ uv run statuscord assets emoji restore            # plan
+$ uv run statuscord assets emoji restore --apply    # write data/emoji.json
+```
+
+Recognized names: the canonical platform/status names, every `brand_*` name (see above) and operator
+`badge_*` emojis. Other application emojis are listed as ignored. Per name the action is `record` (not in the
+registry yet), `update` (outdated synced id), `keep` (a manual registry id differs; left as is) or `ok`.
+Emojis you upload by hand later, such as `brand_xbox`, are picked up by re-running it. A registry that belongs
+to another application is refused.
 
 ## `assets emoji sync`
 

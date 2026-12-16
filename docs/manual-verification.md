@@ -54,3 +54,20 @@ against real Discord services and must be verified with a real application befor
       this revision. Localhost or a private draft is not a valid crawler test. Confirm banner/thumbnail
       loading, a Unicode link button, and an application-registered badge and platform emoji. Compare
       the same account with app emoji disabled and a fresh query string. Capture pass/fail per client.
+
+## Connection brand emojis and buttons (added 2026-12-16)
+
+- [x] `statuscord assets brands fetch` verified all 20 pinned sources (sha256) and `assets emoji sync --brands --apply`
+      uploaded 20 `brand_*` Application Emojis to the Statuscord application; a second dry run reports `20 ok`.
+- [x] Paste a profile URL that has connected accounts: the Component Embed shows link buttons at the bottom **with**
+      the `brand_*` emoji. Verified by the project owner on 2026-12-16: application-owned custom emojis render
+      on CV2 link-preview buttons. Still undocumented by Discord; if that changes, set
+      `STATUSCORD_DISCORD_COMPONENT_EMBED_APP_EMOJI=false` (labels then read "GitHub: name").
+- [ ] Icon-only connection buttons (`connection_icons_only`) and the `brand_discord` emoji on the Discord button
+      render in the link preview.
+- [ ] Fresh deployment: with an empty data directory, `statuscord assets emoji restore --apply` records all
+      existing `brand_*` emojis (including `brand_discord`) and a following `sync --brands` dry run plans no uploads.
+- [ ] `/presence` for the same user shows the same buttons inside the container, above the footer.
+- [ ] Check the white/black backing tiles in Discord's light, dark and midnight themes at inline (22 px) size.
+- [ ] Owner review of brand rules flagged in docs/assets-and-licensing.md (Instagram, YouTube); Xbox, Skype and
+      Amazon Music stay unavailable unless permission is obtained.

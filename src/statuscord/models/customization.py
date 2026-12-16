@@ -115,6 +115,8 @@ class Cosmetic(Data):
 class Account(Data):
     type: Key
     name: Text
+    # Public account ID shown on the Discord profile (needed for Steam/YouTube/Spotify/Roblox links).
+    id: Key | None = None
 
 
 class ProfileImport(Data):
@@ -138,7 +140,16 @@ class ProfileImport(Data):
 
 
 Module = Literal[
-    "banner", "identity", "platforms", "badges", "bio", "custom_status", "activities", "markdown", "links"
+    "banner",
+    "identity",
+    "platforms",
+    "badges",
+    "bio",
+    "custom_status",
+    "activities",
+    "markdown",
+    "links",
+    "connections",
 ]
 DEFAULT_MODULES: list[Module] = [
     "banner",
@@ -150,12 +161,13 @@ DEFAULT_MODULES: list[Module] = [
     "activities",
     "markdown",
     "links",
+    "connections",
 ]
 
 
 class EmbedLayout(Data):
     version: Literal[1] = 1
-    modules: list[Module] = Field(default_factory=lambda: list(DEFAULT_MODULES), max_length=9)
+    modules: list[Module] = Field(default_factory=lambda: list(DEFAULT_MODULES), max_length=10)
     avatar: bool = True
     accent_color: Color | None = None
     max_badges: int = Field(default=6, ge=0, le=32)
@@ -166,6 +178,8 @@ class EmbedLayout(Data):
     markdown: Annotated[str, Field(max_length=1000), AfterValidator(safe_text)] = ""
     profile_links: bool = True
     links: list[Link] = Field(default_factory=list, max_length=4)
+    # Connected-account buttons show only their brand emoji (accounts without one keep a label).
+    connection_icons_only: bool = False
 
     @field_validator("modules", "badges", "activities")
     @classmethod

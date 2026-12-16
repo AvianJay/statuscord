@@ -1,4 +1,4 @@
-"""``statuscord assets emoji`` — list / sync / import Application Emojis.
+"""``statuscord assets emoji`` — list / sync / restore / import Application Emojis.
 
 Safety rules (intentional, see docs/assets-cli.md):
 
@@ -30,8 +30,10 @@ from ..assets.emoji import (
     badge_emoji_name,
     canonical_emoji_names,
     canonical_emoji_specs,
+    is_recognized_emoji_name,
     is_snowflake,
     is_valid_emoji_name,
+    known_emoji_names,
 )
 from ..config import Settings
 from ..discord.rest import DiscordHTTPError, DiscordRest
@@ -109,6 +111,17 @@ class Comparison:
         return Counter(row.state for row in self.rows)
 
 
+def _missing_brand_note(name: str) -> str:
+    from ..assets.brands import DISCORD_EMOJI_NAME, default_manifest
+
+    if name == DISCORD_EMOJI_NAME:
+        return "upload Discord's logo by hand, then run restore --apply"
+    brand = next((b for b in default_manifest().brands if b.emoji_name == name), None)
+    if brand is not None and not brand.available:
+        return "no licensed source; upload by hand, then run restore --apply"
+    return "run `assets brands fetch`, then sync --brands"
+
+
 def compare(app_emojis: list[AppEmoji], registry: EmojiRegistry, expected: list[str]) -> Comparison:
     """Compare application emojis, registry entries and the canonical expected set."""
     by_name, by_id = _index(app_emojis)
@@ -125,7 +138,7 @@ def compare(app_emojis: list[AppEmoji], registry: EmojiRegistry, expected: list[
         )
         if app is not None:
             if entry is None:
-                row.state, row.note = "unregistered", "on Discord but not in the registry (run sync --apply)"
+                row.state, row.note = "unregistered", "not in the registry (run restore --apply)"
             elif entry.id == app.id:
                 row.state = "ok"
             else:
@@ -141,6 +154,8 @@ def compare(app_emojis: list[AppEmoji], registry: EmojiRegistry, expected: list[
                 row.state, row.note = "external", "manual id is not an application emoji (guild emoji?)"
             else:
                 row.state, row.note = "stale", "registry id no longer exists on the application"
+        elif name.startswith("brand_"):
+            row.note = _missing_brand_note(name)
         rows.append(row)
 
     expected_set = set(expected)
@@ -171,7 +186,7 @@ def cmd_list(
     app_id = rest.application_id
     if registry.application_id and registry.application_id != app_id:
         err(f"warning: registry {path} belongs to application {registry.application_id}, not {app_id}")
-    result = compare(app_emojis, registry, canonical_emoji_names())
+    result = compare(app_emojis, registry, known_emoji_names())
 
     out(
         f"Application {app_id}: {len(app_emojis)} emoji(s) on Discord; "
@@ -217,6 +232,31 @@ class PlanItem:
     notes: list[str] = field(default_factory=list)
 
 
+def _adopt(name: str, on_app: list[AppEmoji], entry: EmojiEntry | None) -> tuple[Action, list[str]]:
+    """Registry action for a name that already exists on the application (never an upload)."""
+    app = on_app[0]
+    notes: list[str] = []
+    if len(on_app) > 1:
+        notes.append(f"{len(on_app)} application emojis are named {name!r}; using id {app.id}")
+    action: Action
+    if entry is None:
+        action = "record"
+    elif entry.id == app.id:
+        action = "ok"
+    elif entry.source == "manual":
+        action = "keep"
+        notes.append(
+            f"manual registry id {entry.id} differs from the application emoji {app.id}; "
+            "keeping the manual id (re-import to change it)"
+        )
+    else:
+        action = "update"
+        notes.append(f"registry id {entry.id} is outdated; the application emoji {app.id} wins")
+    if app.animated:
+        notes.append("existing emoji is animated (expected a static image); left untouched")
+    return action, notes
+
+
 def plan_sync(
     rendered: list[RenderedEmoji], app_emojis: list[AppEmoji], registry: EmojiRegistry
 ) -> list[PlanItem]:
@@ -231,29 +271,13 @@ def plan_sync(
         p = PlanItem(name=name, action="upload", rendered=item, app=app, entry=entry)
         if app is not None:
             # Already on Discord: never upload again, only record its id.
-            if len(on_app) > 1:
-                p.notes.append(f"{len(on_app)} application emojis are named {name!r}; using id {app.id}")
-            if entry is None:
-                p.action = "record"
-            elif entry.id == app.id:
-                p.action = "ok"
-                if entry.sha256 and entry.sha256 != item.sha256:
-                    p.notes.append(
-                        "uploaded artwork differs from the current render; the Discord emoji "
-                        "was left untouched (delete it in the Developer Portal and re-run "
-                        "sync to replace it)"
-                    )
-            elif entry.source == "manual":
-                p.action = "keep"
+            p.action, p.notes = _adopt(name, on_app, entry)
+            if p.action == "ok" and entry and entry.sha256 and entry.sha256 != item.sha256:
                 p.notes.append(
-                    f"manual registry id {entry.id} differs from the application emoji {app.id}; "
-                    "keeping the manual id (re-import to change it)"
+                    "uploaded artwork differs from the current render; the Discord emoji "
+                    "was left untouched (delete it in the Developer Portal and re-run "
+                    "sync to replace it)"
                 )
-            else:
-                p.action = "update"
-                p.notes.append(f"registry id {entry.id} is outdated; the application emoji {app.id} wins")
-            if app.animated:
-                p.notes.append("existing emoji is animated (expected a static image); left untouched")
             if entry is None or entry.id != app.id:
                 p.notes.append("existing emoji was not uploaded by this sync; its content is not verified")
         elif entry is not None and entry.id in by_id:
@@ -297,7 +321,10 @@ def _parse_names(value: str | None) -> list[str]:
 def cmd_sync(
     args: argparse.Namespace, settings: Settings, transport: httpx.AsyncBaseTransport | None = None, **_: Any
 ) -> int:
-    names = [] if args.badge else _parse_names(args.names)
+    brands = getattr(args, "brands", False)
+    if brands and (args.names or args.badge):
+        raise CliError("use --brands separately from --names and --badge")
+    names = [] if args.badge or brands else _parse_names(args.names)
     if args.badge and not args.confirm_rights:
         raise CliError("badge artwork must be yours or licensed for redistribution: use --confirm-rights")
     if args.badge and args.names:
@@ -312,6 +339,10 @@ def cmd_sync(
     # Render first (offline): fails early if resvg is missing or an image would be rejected.
     specs = {spec.name: spec for spec in canonical_emoji_specs()}
     rendered = [render_emoji_png(specs[name]) for name in names]
+    if brands:
+        from .brands_cmd import brand_specs_or_fail
+
+        rendered = [render_emoji_png(spec) for spec in brand_specs_or_fail(settings, args.brand_dir)]
     for arg in args.badge or []:
         ident, _, file_path = arg.partition("=")
         if not ident or not file_path or not Path(file_path).is_file():
@@ -425,6 +456,99 @@ async def _apply(rest: DiscordRest, registry: EmojiRegistry, plan: list[PlanItem
     return 0
 
 
+# =========================================================================== restore
+@dataclass(slots=True)
+class RestoreItem:
+    name: str
+    action: Action
+    app: AppEmoji
+    entry: EmojiEntry | None = None
+    notes: list[str] = field(default_factory=list)
+
+
+def plan_restore(
+    app_emojis: list[AppEmoji], registry: EmojiRegistry
+) -> tuple[list[RestoreItem], list[AppEmoji]]:
+    """Match application emojis to Statuscord names. Returns ``(items, ignored)``. Pure: no I/O.
+
+    Used to rebuild the registry on a fresh deployment without rendering or uploading anything.
+    """
+    by_name, _ = _index(app_emojis)
+    known = known_emoji_names()
+    known_set = frozenset(known)
+    badges = sorted(n for n in by_name if n not in known_set and is_recognized_emoji_name(n, known_set))
+    items: list[RestoreItem] = []
+    for name in [*known, *badges]:
+        on_app = by_name.get(name)
+        if not on_app:
+            continue
+        entry = registry.get(name)
+        action, notes = _adopt(name, on_app, entry)
+        items.append(RestoreItem(name=name, action=action, app=on_app[0], entry=entry, notes=notes))
+    ignored = [e for e in app_emojis if not is_recognized_emoji_name(e.name, known_set)]
+    return items, ignored
+
+
+def cmd_restore(
+    args: argparse.Namespace, settings: Settings, transport: httpx.AsyncBaseTransport | None = None, **_: Any
+) -> int:
+    _, app_id = discord_credentials(settings)
+    path = registry_path(settings, args.registry)
+    registry = load_registry_strict(path)
+    check_registry_application(registry, app_id)
+    if args.apply:
+        ensure_writable_registry(registry)
+    rest = make_rest(settings, transport)
+
+    async def run() -> list[AppEmoji]:
+        try:
+            return await fetch_app_emojis(rest)
+        finally:
+            await rest.close()
+
+    try:
+        app_emojis = asyncio.run(run())
+    except (DiscordHTTPError, httpx.HTTPError) as exc:
+        raise _api_error(exc) from exc
+
+    items, ignored = plan_restore(app_emojis, registry)
+    out(
+        f"Emoji registry restore for application {rest.application_id} ({len(app_emojis)} emoji(s) on "
+        f"Discord; registry {registry.path})"
+    )
+    for item in items:
+        out(f"  {item.action:<7} {item.name:<20} {item.app.id}")
+    notes = [(item.name, note) for item in items for note in item.notes]
+    if notes:
+        out("")
+        out("Notes:")
+        for name, note in notes:
+            out(f"  ! {name}: {note}")
+    if ignored:
+        out("")
+        out("Ignored application emojis (names Statuscord does not use):")
+        for emoji in ignored:
+            out(f"  {emoji.name:<32} {emoji.id}")
+    counts = Counter(item.action for item in items)
+    out("")
+    summary = ", ".join(f"{counts[a]} {a}" for a in ("record", "update", "keep", "ok") if counts[a])
+    out("Plan: " + (summary or "nothing"))
+    if not args.apply:
+        out("")
+        out("Dry run: the registry was not changed. Re-run with --apply to write it. Nothing is uploaded.")
+        return 0
+
+    if registry.application_id is None:
+        registry.application_id = rest.application_id
+    changed = [item for item in items if item.action in ("record", "update")]
+    for item in changed:
+        registry.set(item.name, item.app.id, animated=item.app.animated, source="synced")
+    registry.save()
+    out("")
+    out(f"Registry saved: {registry.path} ({len(registry)} entries; {len(changed)} recorded or updated)")
+    return 0
+
+
 # =========================================================================== import
 _TRUE = {"a", "animated", "true", "1", "yes"}
 _FALSE = {"", "static", "false", "0", "no"}
@@ -512,7 +636,7 @@ def cmd_import(args: argparse.Namespace, settings: Settings, **_: Any) -> int:
     if registry.application_id is None and app_id:
         registry.application_id = app_id
 
-    expected = set(canonical_emoji_names())
+    known = frozenset(known_emoji_names())
     for name, emoji_id, animated in items:
         previous = registry.get(name)
         try:
@@ -520,7 +644,7 @@ def cmd_import(args: argparse.Namespace, settings: Settings, **_: Any) -> int:
         except EmojiRegistryError as exc:  # pragma: no cover - validated above
             raise CliError(str(exc)) from exc
         detail = f" (replaced {previous.id})" if previous and previous.id != entry.id else ""
-        note = "" if name in expected else "  [not a canonical Statuscord name]"
+        note = "" if is_recognized_emoji_name(name, known) else "  [not a canonical Statuscord name]"
         out(f"  recorded {entry.markdown}{detail}{note}")
     registry.save()
     out(f"Imported {len(items)} emoji id(s) into {registry.path}")
@@ -530,7 +654,7 @@ def cmd_import(args: argparse.Namespace, settings: Settings, **_: Any) -> int:
 # =========================================================================== parser
 def add_emoji_parser(sub: Any) -> None:
     emoji = sub.add_parser("emoji", help="manage Discord Application Emojis and the emoji registry")
-    esub = emoji.add_subparsers(dest="emoji_command", metavar="{list,sync,import}", required=True)
+    esub = emoji.add_subparsers(dest="emoji_command", metavar="{list,sync,restore,import}", required=True)
 
     p = esub.add_parser("list", help="compare application emojis with the registry and the expected set")
     p.add_argument("--registry", metavar="PATH", help="registry file (default: settings emoji registry path)")
@@ -547,7 +671,26 @@ def add_emoji_parser(sub: Any) -> None:
     p.add_argument("--registry", metavar="PATH", help="registry file (default: settings emoji registry path)")
     p.add_argument("--badge", action="append", metavar="ID=PNG", help="sync your own licensed badge PNG")
     p.add_argument("--confirm-rights", action="store_true", help="confirm redistribution rights")
+    p.add_argument(
+        "--brands",
+        action="store_true",
+        help="sync the brand_<type> connection emojis (run `assets brands fetch` first)",
+    )
+    p.add_argument(
+        "--brand-dir", metavar="DIR", help="brand source directory (default: <data_dir>/assets/brands)"
+    )
     p.set_defaults(handler=cmd_sync)
+
+    p = esub.add_parser(
+        "restore",
+        help="rebuild the registry from the application's existing emojis by name (dry run unless --apply)",
+        description="Record the IDs of application emojis whose names Statuscord uses (platform, "
+        "status, brand_* and badge_*). Only reads from Discord; never uploads, so it cannot create "
+        "duplicates. Use it on a fresh deployment of an existing application.",
+    )
+    p.add_argument("--apply", action="store_true", help="write the registry")
+    p.add_argument("--registry", metavar="PATH", help="registry file (default: settings emoji registry path)")
+    p.set_defaults(handler=cmd_restore)
 
     p = esub.add_parser(
         "import",

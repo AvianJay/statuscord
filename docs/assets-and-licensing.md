@@ -100,6 +100,76 @@ STATUSCORD_ICON_SET_FILE=data/icon-sets/discord-reference.json statuscord assets
 The server and the `statuscord assets` CLI both apply it, so emoji uploaded with `assets sync`
 match what the web renderers draw.
 
+## Connection brand emojis
+
+Discord's [documented connection services](https://github.com/discord/discord-api-docs/blob/main/developers/resources/user.mdx#connection-object-services) each map to an Application
+Emoji named `brand_<type>` (hyphens become underscores). Statuscord uses them for connected-account buttons at
+the bottom of Components V2 cards. Logos are trademarks of their owners and are used only to identify the
+service a user connected. The repository holds a manifest
+([`assets/data/brands.json`](../src/statuscord/assets/data/brands.json)): pinned commit URLs, sha256 hashes,
+colors and guideline notes. `statuscord assets brands fetch` downloads the files into the gitignored data
+directory and verifies them. Nothing is replaced with look-alike artwork: services without a permitted source
+are reported as **unavailable**.
+
+Sources: Simple Icons `e435c5fbdd` (CC0, brand colors from its data file); Lucide `4efd7845f9` `globe` for
+`domain` (ISC, `LICENSES/ISC-Lucide.txt`).
+
+| Type | Emoji | Source | Color | Guidelines / status |
+|---|---|---|---|---|
+| `amazon-music` | `brand_amazon_music` | **unavailable** | — | No permitted source. Simple Icons removed all Amazon icons (PR #13056, 2025-05-27: no explicit permission from Amazon); Font Awesome 6 has only the generic Amazon logo, which is not the Amazon Music mark. |
+| `bungie` | `brand_bungie` | simple-icons `bungie` | `#0075BB` | — |
+| `bluesky` | `brand_bluesky` | simple-icons `bluesky` | `#1185FE` | [guidelines](https://bsky.social/about/blog/press-faq) |
+| `crunchyroll` | `brand_crunchyroll` | simple-icons `crunchyroll` | `#FF5E00` | — |
+| `domain` | `brand_domain` | lucide `globe` | `#7E8796` | — |
+| `ebay` | `brand_ebay` | simple-icons `ebay` | `#E53238` | — |
+| `epicgames` | `brand_epicgames` | simple-icons `epicgames` | `#313131` | [guidelines](https://dev.epicgames.com/docs/services/en-US/EpicAccountServices/DesignGuidelines/index.html#epicgamesbrandguidelines) |
+| `facebook` | `brand_facebook` | simple-icons `facebook` | `#0866FF` | [guidelines](https://about.meta.com/brand/resources/facebook/logo) |
+| `github` | `brand_github` | simple-icons `github` | `#181717` | [guidelines](https://github.com/logos) |
+| `instagram` | `brand_instagram` | simple-icons `instagram` | `#FF0069` | [guidelines](https://about.meta.com/brand/resources/instagram) |
+| `mastodon` | `brand_mastodon` | simple-icons `mastodon` | `#6364FF` | [guidelines](https://joinmastodon.org/branding) |
+| `paypal` | `brand_paypal` | simple-icons `paypal` | `#002991` | [guidelines](https://newsroom.paypal-corp.com/media-resources) |
+| `playstation` | `brand_playstation` | simple-icons `playstation` | `#0070D1` | — |
+| `reddit` | `brand_reddit` | simple-icons `reddit` | `#FF4500` | [guidelines](https://www.redditinc.com/brand) |
+| `roblox` | `brand_roblox` | simple-icons `roblox` | `#000000` | [guidelines](https://en.help.roblox.com/hc/en-us/articles/115001708126-Roblox-Name-and-Logo-Community-Usage-Guidelines) |
+| `spotify` | `brand_spotify` | simple-icons `spotify` | `#1ED760` | [guidelines](https://developer.spotify.com/documentation/general/design-and-branding/#using-our-logo) |
+| `skype` | `brand_skype` | **unavailable** | — | Microsoft trademark terms: logos and product icons 'can never be used without an express license' (microsoft.com/en-us/legal/intellectualproperty/trademarks, checked 2026-12-16). Simple Icons removed Microsoft brands for this reason (PR #10019). |
+| `steam` | `brand_steam` | simple-icons `steam` | `#000000` | [guidelines](https://partner.steamgames.com/doc/marketing/branding) |
+| `tiktok` | `brand_tiktok` | simple-icons `tiktok` | `#000000` | — |
+| `twitch` | `brand_twitch` | simple-icons `twitch` | `#9146FF` | [guidelines](https://brand.twitch.tv) |
+| `twitter` | `brand_twitter` | simple-icons `x` | `#000000` | [guidelines](https://about.x.com/en/who-we-are/brand-toolkit) |
+| `xbox` | `brand_xbox` | **unavailable** | — | Microsoft trademark terms: logos and product icons 'can never be used without an express license' (checked 2026-12-16). Simple Icons removed Xbox for this reason (PR #10019). |
+| `youtube` | `brand_youtube` | simple-icons `youtube` | `#FF0000` | [guidelines](https://www.youtube.com/howyoutubeworks/resources/brand-resources/#logos-icons-and-colors) |
+
+**Visibility.** Each logo keeps its brand color. If it reaches 2.5:1 contrast against Discord's dark
+backgrounds (`#313338`, `#1a1a1e`) and light background (`#ffffff`), it is drawn bare. Otherwise it sits on a
+plain tile: white for dark logos, black for light ones. Brand-specific rules override this:
+
+* **Spotify** sits on a black tile because Spotify's green logo "should only be used on a black or white
+  background". The glyph uses half the canvas, so the clear space equals half the icon height. Spotify's
+  minimum icon size is 21 px; Discord shows emojis at about 22 px inline.
+* **YouTube** sits on a white tile so its play triangle reads white, as in YouTube's own icon. YouTube's
+  icon rules (brand.youtube) could not be retrieved as text. **Review before public use.**
+* **Instagram**: Meta asks to "only use the logos … found on our Brand Resource Center site". The exact glyph
+  color rules could not be retrieved. The Simple Icons glyph is used in `#FF0069`. **Review before public use.**
+* **X (Twitter)**: Discord labels the service "X (Twitter)", so the current X logo is used.
+
+**Unavailable services.**
+
+* **Xbox** and **Skype**: Microsoft's trademark terms say its logos and product icons "can never be used
+  without an express license". Simple Icons removed them for this reason in PR #10019. Font Awesome 6.x
+  (`840c215f89`) still ships `xbox.svg` and `skype.svg` under CC BY 4.0, but that copyright license does not
+  grant Microsoft's trademark permission.
+* **Amazon Music**: Simple Icons removed all Amazon icons in PR #13056 because permission is unclear. Font
+  Awesome only has the generic Amazon logo, which would be a substitute rather than the Amazon Music mark.
+
+These three can be uploaded by hand later (`brand_xbox`, `brand_skype`, `brand_amazon_music`) once permission or
+a licensed source exists; `statuscord assets emoji restore --apply` then records them, and connection buttons use
+them automatically.
+
+Discord's own brand assets are not used for any connection icon. The built-in Discord profile button uses
+`brand_discord`, an Application Emoji the owner uploaded by hand from <https://discord.com/branding>; the
+repository does not contain that artwork.
+
 ## Discord artwork at runtime
 
 Statuscord commits only identifiers, hashes and URL templates (`assets/data/badges.json`,

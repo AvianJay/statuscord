@@ -113,7 +113,15 @@ def test_component_embed_is_valid_and_small(client: TestClient, runtime: Runtime
     assert set(payload) == {"component"} and payload["component"]["type"] == CONTAINER
     assert len(encode_inline(payload).encode()) <= EMBED_MAX_BYTES
     text = json.dumps(payload, ensure_ascii=False)
-    assert '"id"' not in text  # ids are never emitted
+
+    def components(node):  # type: ignore[no-untyped-def]
+        yield node
+        for child in [*node.get("components", []), *([node["accessory"]] if "accessory" in node else [])]:
+            yield from components(child)
+
+    assert all("id" not in c for c in components(payload["component"]))  # component ids are never emitted
+    discord = next(c for c in components(payload["component"]) if c.get("label") == "Discord")
+    assert discord["emoji"] == {"id": "1582700814500102294", "name": "brand_discord", "animated": False}
     assert "<:mobile_idle:333333333333333333>" in text  # mobile keeps its own (idle) state
     # the action row lives inside the single container
     assert (

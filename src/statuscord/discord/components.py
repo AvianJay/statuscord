@@ -26,6 +26,7 @@ from datetime import datetime
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
+from ..assets.brands import DISCORD_EMOJI_NAME
 from ..assets.emoji import badge_emoji_name
 from ..models.common import utcnow
 from ..models.customization import safe_link, unicode_emoji
@@ -33,6 +34,7 @@ from ..models.presence import PLATFORM_ORDER, Activity, ActivityType, Presence, 
 from ..models.profile import Badge, BadgeSource
 from ..models.snapshot import UserSnapshot
 from ..render.text import clean
+from .connections import connection_emoji_name, connection_label, connection_url
 
 IS_COMPONENTS_V2 = 1 << 15
 EPHEMERAL = 1 << 6
@@ -56,7 +58,12 @@ EMBED_ALLOWED_TYPES = frozenset(
     {ACTION_ROW, BUTTON, SECTION, TEXT_DISPLAY, THUMBNAIL, MEDIA_GALLERY, SEPARATOR, CONTAINER}
 )
 EMBED_BUTTON_KEYS = frozenset({"id", "type", "url", "style", "label", "emoji", "disabled"})
+_CUSTOM_EMOJI_ID = re.compile(r"^[0-9]{17,20}$")
+_CUSTOM_EMOJI_NAME = re.compile(r"^[A-Za-z0-9_]{2,32}$")
 EMBED_MEDIA_EXTENSIONS = (".png", ".gif", ".jpg", ".jpeg", ".webp", ".avif")
+# Statuscord's ``brand_discord`` Application Emoji, used on the built-in Discord profile button when the
+# registry has no ``brand_discord`` entry (a self-hosted application can register its own).
+DISCORD_PROFILE_EMOJI_ID = "1582700814500102294"
 
 STATUS_LABELS = {
     Status.ONLINE: "Online",
@@ -92,6 +99,9 @@ class BuildOptions:
     footer: bool = True
     detail_len: int = 128
     action_row_inside: bool = False
+    connections: bool = True
+    max_connections: int = 10
+    connection_labels: bool = True  # False: icon-only buttons for accounts with a brand emoji
 
 
 # --------------------------------------------------------------------------- text helpers
@@ -264,6 +274,56 @@ def _spotify(presence: Presence, opts: BuildOptions) -> dict[str, Any] | None:
     return None
 
 
+def _connection_parts(
+    accounts: list[Any], emojis: EmojiSource | None, opts: BuildOptions
+) -> tuple[str | None, list[dict[str, Any]]]:
+    """``(text line, link buttons)`` for connected accounts.
+
+    Accounts with a derivable public profile URL become link buttons with their ``brand_<type>``
+    Application Emoji (icon-only when ``opts.connection_labels`` is off and the emoji exists); the
+    rest are listed on one small text line (emoji + name).
+    """
+    buttons: list[dict[str, Any]] = []
+    plain: list[str] = []
+    seen: set[str] = set()
+    getter = getattr(emojis, "component_emoji", None) if emojis is not None and opts.app_emoji else None
+    for account in accounts:
+        kind, name = str(account.type), str(account.name)
+        emoji_name = connection_emoji_name(kind)
+        url = connection_url(kind, name, getattr(account, "id", None))
+        if url:
+            if url in seen or len(buttons) >= opts.max_connections:
+                continue
+            seen.add(url)
+            emoji = getter(emoji_name) if getter else None
+            button: dict[str, Any] = {"type": BUTTON, "style": BUTTON_LINK, "url": url}
+            if emoji:
+                button["emoji"] = emoji
+                if opts.connection_labels:
+                    button["label"] = clean(name, 64)
+            else:  # without its brand emoji the service must be named
+                button["label"] = clean(f"{connection_label(kind)}: {name}", 80)
+            buttons.append(button)
+        elif len(plain) < opts.max_connections:
+            icon = _emoji(emojis, opts, emoji_name, "")
+            plain.append(
+                f"{icon} {escape_md(name, 64)}"
+                if icon
+                else f"{escape_md(connection_label(kind), 40)}: {escape_md(name, 64)}"
+            )
+    return ("-# " + " · ".join(plain) if plain else None), buttons
+
+
+def _discord_emoji(emojis: EmojiSource | None) -> dict[str, Any]:
+    getter = getattr(emojis, "component_emoji", None) if emojis is not None else None
+    registered = getter(DISCORD_EMOJI_NAME) if getter else None
+    return registered or {"id": DISCORD_PROFILE_EMOJI_ID, "name": DISCORD_EMOJI_NAME, "animated": False}
+
+
+def _button_rows(buttons: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{"type": ACTION_ROW, "components": buttons[i : i + 5]} for i in range(0, len(buttons), 5)]
+
+
 def build_container(
     snapshot: UserSnapshot,
     *,
@@ -311,6 +371,13 @@ def build_container(
 
     if opts.action_row_inside:
         body.append(action_row)
+    if opts.connections and profile.connected_accounts:
+        line, connection_buttons = _connection_parts(profile.connected_accounts, emojis, opts)
+        if line or connection_buttons:
+            body.append({"type": SEPARATOR, "divider": True, "spacing": 1})
+            if line:
+                body.append(_text(line))
+            body.extend(_button_rows(connection_buttons))
     if opts.footer:
         footer = f"-# Statuscord · snapshot {_ts(int(now.timestamp() * 1000))}"
         if has_declared_badges:
@@ -333,7 +400,7 @@ def build_presence_components(
     emojis: EmojiSource | None = None,
     now: datetime | None = None,
 ) -> list[dict[str, Any]]:
-    opts = BuildOptions()
+    opts = BuildOptions(connection_labels=not snapshot.embed_layout.connection_icons_only)
     for attempt in _degrade(opts):
         container, row = build_container(
             snapshot, profile_url=profile_url, emojis=emojis, now=now, opts=attempt
@@ -359,8 +426,21 @@ def _degrade(base: BuildOptions):  # type: ignore[no-untyped-def]
     yield replace(base, custom_status_len=60, alt_text=False)
     yield replace(base, custom_status_len=60, alt_text=False, max_activities=2, detail_len=64)
     yield replace(base, custom_status_len=40, alt_text=False, max_activities=1, detail_len=48)
-    yield replace(base, custom_status_len=40, alt_text=False, max_activities=0, badges=False)
-    yield replace(base, custom_status_len=0, alt_text=False, max_activities=0, badges=False, app_emoji=False)
+    yield replace(
+        base, custom_status_len=40, alt_text=False, max_activities=1, detail_len=48, max_connections=5
+    )
+    yield replace(
+        base, custom_status_len=40, alt_text=False, max_activities=0, badges=False, connections=False
+    )
+    yield replace(
+        base,
+        custom_status_len=0,
+        alt_text=False,
+        max_activities=0,
+        badges=False,
+        app_emoji=False,
+        connections=False,
+    )
     yield replace(
         base,
         custom_status_len=0,
@@ -370,6 +450,7 @@ def _degrade(base: BuildOptions):  # type: ignore[no-untyped-def]
         app_emoji=False,
         spotify=False,
         footer=False,
+        connections=False,
     )
 
 
@@ -464,14 +545,15 @@ def _embed_modules(
     if layout.markdown:
         result["markdown"] = [[_text(_markdown(layout.markdown))]]
 
-    buttons: list[dict[str, Any]] = [
-        {
-            "type": BUTTON,
-            "style": BUTTON_LINK,
-            "label": "Discord",
-            "url": f"https://discord.com/users/{snapshot.user_id}",
-        }
-    ]
+    discord_button: dict[str, Any] = {
+        "type": BUTTON,
+        "style": BUTTON_LINK,
+        "label": "Discord",
+        "url": f"https://discord.com/users/{snapshot.user_id}",
+    }
+    if opts.app_emoji:
+        discord_button["emoji"] = _discord_emoji(emojis)
+    buttons: list[dict[str, Any]] = [discord_button]
     for link in [*layout.links, *(p.links if layout.profile_links else [])]:
         if len(buttons) >= 5:
             break
@@ -493,6 +575,18 @@ def _embed_modules(
             button["emoji"] = {"name": link.emoji}
         buttons.append(button)
     result["links"] = [[{"type": ACTION_ROW, "components": buttons[:n]}] for n in range(len(buttons), 0, -1)]
+
+    # Preferred style first, then icon-only buttons (smaller), then fewer accounts, then the text line.
+    preferred = replace(opts, connection_labels=not layout.connection_icons_only)
+    line, labeled = _connection_parts(p.connected_accounts, emojis, preferred)
+    _, icons = _connection_parts(p.connected_accounts, emojis, replace(opts, connection_labels=False))
+    head = [_text(line)] if line else []
+    options = [[*head, *_button_rows(labeled)]] if labeled != icons else []
+    options += [[*head, *_button_rows(icons[:n])] for n in range(len(icons), 0, -1)]
+    if head:
+        options.append(head)
+    if options:
+        result["connections"] = options
     return result
 
 
@@ -649,9 +743,17 @@ def validate_component_embed(payload: dict[str, Any]) -> list[str]:
             if "emoji" in c:
                 em = c["emoji"]
                 try:
-                    if not isinstance(em, dict) or set(em) != {"name"} or not isinstance(em["name"], str):
+                    if not isinstance(em, dict) or not isinstance(em.get("name"), str):
                         raise ValueError
-                    unicode_emoji(em["name"])
+                    if set(em) == {"name"}:
+                        unicode_emoji(em["name"])
+                    elif (  # custom (application) emoji: partial emoji {id, name, animated?}
+                        set(em) - {"animated"} != {"id", "name"}
+                        or not _CUSTOM_EMOJI_ID.fullmatch(str(em["id"]))
+                        or not _CUSTOM_EMOJI_NAME.fullmatch(em["name"])
+                        or not isinstance(em.get("animated", False), bool)
+                    ):
+                        raise ValueError
                 except ValueError:
                     errors.append("unsupported button emoji")
         elif kind == THUMBNAIL:

@@ -90,13 +90,18 @@ class EmojiSpec:
     """One canonical emoji: a platform icon in a status color, or a status-only indicator."""
 
     name: str
-    kind: Literal["platform", "status", "badge"]
+    kind: Literal["platform", "status", "badge", "brand"]
     status: str
     platform: str | None = None
+    markup: str | None = None  # brand emojis: composed SVG without width/height (see assets.brands)
 
     def svg(self, size: int) -> str:
         if self.kind == "badge":
             raise ValueError("badges use admin-supplied PNGs only")
+        if self.kind == "brand":
+            if not self.markup or not self.markup.startswith("<svg "):
+                raise ValueError("brand emoji without markup")
+            return self.markup.replace("<svg ", f'<svg width="{size}" height="{size}" ', 1)
         if self.kind == "platform" and self.platform is not None:
             markup = platform_svg(self.platform, self.status, size=size)
             if markup is None:  # pragma: no cover - specs are built from PLATFORM_ICONS
@@ -118,6 +123,19 @@ def canonical_emoji_specs() -> list[EmojiSpec]:
 
 def canonical_emoji_names() -> list[str]:
     return [spec.name for spec in canonical_emoji_specs()]
+
+
+def known_emoji_names() -> list[str]:
+    """Canonical platform/status names followed by every ``brand_*`` name (see assets.brands)."""
+    from .brands import brand_emoji_names
+
+    return [*canonical_emoji_names(), *brand_emoji_names()]
+
+
+def is_recognized_emoji_name(name: str, known: set[str] | frozenset[str] | None = None) -> bool:
+    """A name Statuscord renders: a known name or an operator badge emoji (``badge_*``)."""
+    known = known if known is not None else set(known_emoji_names())
+    return name in known or (name.startswith("badge_") and is_valid_emoji_name(name))
 
 
 # --------------------------------------------------------------------------- registry
@@ -367,3 +385,21 @@ class EmojiRegistry:
     def status(self, status: str, fallback: str = "") -> str:
         """Markdown for a status-only indicator (``online`` -> ``<:status_online:id>``)."""
         return self.markdown(status_emoji_name(str(status)), fallback)
+
+
+def brand_emoji_specs(directory: Path, manifest: Any = None) -> tuple[list[EmojiSpec], list[str]]:
+    """``brand_<type>`` specs for every available connection brand whose verified source is in
+    ``directory``. Returns ``(specs, problems)``; unavailable brands are not listed as problems."""
+    from .brands import BrandError, default_manifest, load_brand_svg
+
+    manifest = manifest or default_manifest()
+    specs: list[EmojiSpec] = []
+    problems: list[str] = []
+    for brand in manifest.available():
+        try:
+            markup = load_brand_svg(brand, directory, manifest, size=None)
+        except BrandError as exc:
+            problems.append(str(exc))
+            continue
+        specs.append(EmojiSpec(brand.emoji_name, "brand", "", brand.type, markup))
+    return specs, problems

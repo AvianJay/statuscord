@@ -64,3 +64,21 @@ def test_hide_all_activities_keeps_spotify_when_allowed() -> None:
 def test_kv_visibility() -> None:
     assert filter_kv({"a": "b"}, Visibility(kv=False)) == {}
     assert filter_kv({"a": "b"}, Visibility()) == {"a": "b"}
+
+
+def test_badge_claims_cannot_introduce_flag_badges() -> None:
+    from statuscord.assets.badges import BadgeCatalog
+    from statuscord.models.customization import BadgeClaim
+
+    catalog = BadgeCatalog.default()
+    staff = next(d for d in catalog.flags.values() if d.id == "staff")
+    claims = [
+        BadgeClaim(id="staff", name="Discord Staff"),
+        BadgeClaim(id="totally_custom", name="Discord Staff", icon=staff.icon_hash),
+        BadgeClaim(id=catalog.premium_def.id, name="Nitro"),
+        BadgeClaim(id="quest_completed", name="Completed a Quest"),
+    ]
+    assert [b.id for b in catalog.with_claims([], claims)] == ["quest_completed"]
+    owned = catalog.from_public_flags(1 << next(bit for bit, d in catalog.flags.items() if d.id == "staff"))
+    merged = catalog.with_claims(owned, claims[:1])
+    assert merged[0].verified and merged[0].reported is not None

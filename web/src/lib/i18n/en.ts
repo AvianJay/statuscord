@@ -127,7 +127,8 @@ export const en = {
 		priority: 'Move important modules up. When space runs out, identity gets first priority, then the rest in order.',
 		modules: {
 			banner: 'Banner', identity: 'Identity', platforms: 'Status & devices', badges: 'Badges', bio: 'Bio',
-			custom_status: 'Custom status', activities: 'Activities & Spotify', markdown: 'Custom text', links: 'Link buttons'
+			custom_status: 'Custom status', activities: 'Activities & Spotify', markdown: 'Custom text', links: 'Link buttons',
+			connections: 'Connected accounts'
 		},
 		avatar: 'Show avatar with identity',
 		colors: 'Accent override',
@@ -138,6 +139,7 @@ export const en = {
 		empty: 'No matching entries right now. Save your profile or visibility changes first.',
 		links: 'Add up to four HTTPS links. The Discord button always comes first. Extra profile links fill remaining slots.',
 		profileLinks: 'Include visible profile links',
+		connectionIconsOnly: 'Show connected accounts as icon-only buttons',
 		emoji: 'Emoji',
 		text: 'Custom Markdown',
 		textHelp: 'Bold, italics, headings and inline code. Hiding Bio also hides this text.',

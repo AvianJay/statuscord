@@ -45,3 +45,23 @@ src/statuscord/assets/icons.py are original Statuscord geometry (GPL-3.0-or-late
 
 Badge metadata in src/statuscord/assets/data/badges.json contains only
 identifiers, labels and Discord CDN icon hashes (no image data).
+
+-------------------------------------------------------------------------------
+Connection brand emojis (brand_<type>)
+-------------------------------------------------------------------------------
+
+The repository contains only a manifest (src/statuscord/assets/data/brands.json)
+with pinned source URLs, sha256 hashes, colors and guideline notes. The logo
+files are downloaded at build time (`statuscord assets brands fetch`) and are
+not committed. All logos are trademarks of their respective owners; their use
+identifies a user's connected account and does not imply endorsement.
+
+Simple Icons (https://simpleicons.org), commit e435c5fbddb13e490f4746281cda378a3c9e7001
+  Icon data released under CC0 1.0 Universal. Brand colors from Simple Icons'
+  data/simple-icons.json. Glyph geometry is used unchanged; it is recolored
+  and, for some brands, placed on a plain backing tile.
+
+Lucide (https://lucide.dev), commit 4efd7845f98665cbc764c055fa90f3ac526ffc90: icon "globe" (domain connections)
+  ISC License, Copyright (c) 2026 Lucide Icons and Contributors.
+  See LICENSES/ISC-Lucide.txt. Recolored; geometry unchanged.
+

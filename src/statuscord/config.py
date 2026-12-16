@@ -94,8 +94,8 @@ class Settings(BaseSettings):
     """Enable the privileged GUILD_MEMBERS intent (only needed for member join/leave tracking)."""
 
     discord_component_embed_app_emoji: bool = True
-    """Use Statuscord Application Emojis inside Component Embed link previews. Rendering of app emoji in
-    component embeds is community-observed, not documented — disable if they show as :name: text."""
+    """Use Statuscord Application Emojis inside Component Embed link previews. Not documented by Discord;
+    verified by the project owner on link buttons (2026-12-16). Disable if they show as :name: text."""
 
     discord_commands_enabled: bool = True
     """Handle Statuscord slash commands (``/presence``, ``/apikey`` ...) over the gateway."""

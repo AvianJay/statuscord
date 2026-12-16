@@ -4,9 +4,11 @@ Commands::
 
     statuscord serve [--host H] [--port P] [--reload]
     statuscord check-config
-    statuscord assets render [--out DIR] [--size 128] [--format png|svg|both]
+    statuscord assets render [--out DIR] [--size 128] [--format png|svg|both] [--brands]
+    statuscord assets brands list [-v] | fetch
     statuscord assets emoji list [--registry PATH]
-    statuscord assets emoji sync [--apply] [--names a,b] [--registry PATH]
+    statuscord assets emoji sync [--apply] [--names a,b | --brands] [--registry PATH]
+    statuscord assets emoji restore [--apply] [--registry PATH]
     statuscord assets emoji import (--file FILE | --set name=id[:animated] ...) [--registry PATH]
     statuscord discord sync-commands [--apply]
 
@@ -24,6 +26,7 @@ from pydantic import ValidationError
 
 from .. import __version__
 from ..config import Settings, load_settings
+from .brands_cmd import add_brands_parser
 from .common import CliError, err, setup_cli_logging
 from .discord_cmd import add_discord_parser
 from .emoji_cmd import add_emoji_parser
@@ -44,8 +47,9 @@ def build_parser() -> argparse.ArgumentParser:
     add_check_config_parser(sub)
 
     assets = sub.add_parser("assets", help="render icons and manage Discord Application Emojis")
-    asub = assets.add_subparsers(dest="assets_command", metavar="{render,emoji}", required=True)
+    asub = assets.add_subparsers(dest="assets_command", metavar="{render,brands,emoji}", required=True)
     add_render_parser(asub)
+    add_brands_parser(asub)
     add_emoji_parser(asub)
     add_discord_parser(sub)
     return parser

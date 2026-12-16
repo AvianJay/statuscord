@@ -5,7 +5,7 @@ const progress = ['tier', 'since', 'unlocked_at', 'next_unlocked_at', 'progress'
 const shapes: Record<string, string[]> = {
 	badges: ['id', 'name', 'description', 'icon', 'category', 'rarity', ...progress],
 	cosmetics: ['type', 'id', 'asset', 'sku_id'],
-	connected_accounts: ['type', 'name'],
+	connected_accounts: ['type', 'name', 'id'],
 	links: ['label', 'url', 'emoji']
 };
 

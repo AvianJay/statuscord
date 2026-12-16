@@ -50,7 +50,10 @@
 				<div>{@render text(row.content)}</div>
 			{:else if row.type === 1}
 				<div class="buttons">{#each row.components as button}
-					<span title={button.url}>{button.emoji?.name ?? ''} {button.label} ↗</span>
+					<span title={button.url}>
+						{#if button.emoji?.id && /^\d{17,20}$/.test(button.emoji.id)}<img class="emote" src={'https://cdn.discordapp.com/emojis/' + button.emoji.id + (button.emoji.animated ? '.gif' : '.png')} alt={button.label ? '' : button.emoji.name} referrerpolicy="no-referrer" />
+						{:else if button.emoji}{button.emoji.name}{/if}
+						{button.label ?? ''} ↗</span>
 				{/each}</div>
 			{/if}
 		{/each}

@@ -1,0 +1,397 @@
+{
+  "version": 1,
+  "docs_source": "https://github.com/discord/discord-api-docs/blob/main/developers/resources/user.mdx#connection-object-services (fetched 2026-12-16)",
+  "pins": {
+    "simple-icons": "e435c5fbddb13e490f4746281cda378a3c9e7001",
+    "lucide": "4efd7845f98665cbc764c055fa90f3ac526ffc90",
+    "font-awesome": "840c215f894f429b26b8c1402a65da835dc5a450"
+  },
+  "min_contrast": 2.5,
+  "reference_backgrounds": {
+    "dark": [
+      "#313338",
+      "#1a1a1e"
+    ],
+    "light": [
+      "#ffffff"
+    ]
+  },
+  "tiles": {
+    "light": "#ffffff",
+    "dark": "#000000"
+  },
+  "services": [
+    {
+      "type": "amazon-music",
+      "name": "Amazon Music",
+      "status": "unavailable",
+      "reason": "No permitted source. Simple Icons removed all Amazon icons (PR #13056, 2025-05-27: no explicit permission from Amazon); Font Awesome 6 has only the generic Amazon logo, which is not the Amazon Music mark.",
+      "notes": [
+        "Font Awesome 'amazon' would be a substitute logo, not Amazon Music: not used."
+      ]
+    },
+    {
+      "type": "bungie",
+      "name": "Bungie.net",
+      "status": "available",
+      "color": "#0075BB",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "bungie",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/bungie.svg",
+        "sha256": "92c3b473805eaffdc7092cb8e8c1500ccac1bea19c129d46b026c22af6000db7",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": null
+    },
+    {
+      "type": "bluesky",
+      "name": "Bluesky",
+      "status": "available",
+      "color": "#1185FE",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "bluesky",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/bluesky.svg",
+        "sha256": "49752973164fbbf4464fbb4776f011c1eff207e5d7ad9254e031af025814eb75",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": "https://bsky.social/about/blog/press-faq"
+    },
+    {
+      "type": "crunchyroll",
+      "name": "Crunchyroll",
+      "status": "available",
+      "color": "#FF5E00",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "crunchyroll",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/crunchyroll.svg",
+        "sha256": "3b9c3d87339e18ec09f25e0c3eaffdc5ad4630df3d108fcd907e1b64c4cd13ea",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": null
+    },
+    {
+      "type": "domain",
+      "name": "Domain",
+      "status": "available",
+      "color": "#7E8796",
+      "color_source": "Statuscord neutral gray (a domain has no brand color)",
+      "source": {
+        "provider": "lucide",
+        "icon": "globe",
+        "url": "https://raw.githubusercontent.com/lucide-icons/lucide/4efd7845f98665cbc764c055fa90f3ac526ffc90/icons/globe.svg",
+        "sha256": "82c6b8fa0b8e8d775ec9becd86f74a4e50bff7bee4c81f7362de45348504f14d",
+        "license": "ISC (Lucide)",
+        "attribution": "Lucide Icons (https://lucide.dev), ISC License, Copyright (c) 2026 Lucide Icons and Contributors"
+      },
+      "guidelines": null
+    },
+    {
+      "type": "ebay",
+      "name": "eBay",
+      "status": "available",
+      "color": "#E53238",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "ebay",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/ebay.svg",
+        "sha256": "846e8d8ac6cea49766e7c62e095e739d115ed355f9b63bf46067f14c9343c745",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": null
+    },
+    {
+      "type": "epicgames",
+      "name": "Epic Games",
+      "status": "available",
+      "color": "#313131",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "epicgames",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/epicgames.svg",
+        "sha256": "a19b1eb5a46edc11a7dc7f1ce6fa1701ea4e4cf451feec88441c523f4b50cde3",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": "https://dev.epicgames.com/docs/services/en-US/EpicAccountServices/DesignGuidelines/index.html#epicgamesbrandguidelines"
+    },
+    {
+      "type": "facebook",
+      "name": "Facebook",
+      "status": "available",
+      "color": "#0866FF",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "facebook",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/facebook.svg",
+        "sha256": "b06d18d844ed621b89faffb1a33440cc0ec4f1ffea9f36191f50db19a47c59a6",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": "https://about.meta.com/brand/resources/facebook/logo"
+    },
+    {
+      "type": "github",
+      "name": "GitHub",
+      "status": "available",
+      "color": "#181717",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "github",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/github.svg",
+        "sha256": "3bf8cceead820aec50d4ee825a3fd02c5a1cd6665cc9cf4cbf3d9c8861a204bb",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": "https://github.com/logos"
+    },
+    {
+      "type": "instagram",
+      "name": "Instagram",
+      "status": "available",
+      "color": "#FF0069",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "instagram",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/instagram.svg",
+        "sha256": "f53af2d1fc5292ba1433b5c1faf50005ce6a997fa302d1816989929f379a59dc",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": "https://about.meta.com/brand/resources/instagram",
+      "deprecated": true,
+      "notes": [
+        "Meta: 'Anyone using Instagram's assets should only use the logos and screenshots found on our Brand Resource Center site.' The glyph color rules could not be retrieved; Simple Icons' single-color glyph (#FF0069) is used. Review before public use.",
+        "Discord: service can no longer be added by users."
+      ]
+    },
+    {
+      "type": "mastodon",
+      "name": "Mastodon",
+      "status": "available",
+      "color": "#6364FF",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "mastodon",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/mastodon.svg",
+        "sha256": "b27197d1e47e19f31a80bf5d08b3dc9a8d073083436215f672e8e1016178cbe4",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": "https://joinmastodon.org/branding"
+    },
+    {
+      "type": "paypal",
+      "name": "PayPal",
+      "status": "available",
+      "color": "#002991",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "paypal",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/paypal.svg",
+        "sha256": "e8ea6928d3386f81dc6d4c1f58b48e7a29d29bb578b2e3dd808638bd97c63d33",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": "https://newsroom.paypal-corp.com/media-resources"
+    },
+    {
+      "type": "playstation",
+      "name": "PlayStation Network",
+      "status": "available",
+      "color": "#0070D1",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "playstation",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/playstation.svg",
+        "sha256": "b68b4d7b63443759b9c4d77a5501c5758eeae06a6d594d278d5eb6cb4d3dbbe4",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": null
+    },
+    {
+      "type": "reddit",
+      "name": "Reddit",
+      "status": "available",
+      "color": "#FF4500",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "reddit",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/reddit.svg",
+        "sha256": "00e5008d56567543cf956561e61d5bf9bf629f520c7488a4d9a00164c29dd8ba",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": "https://www.redditinc.com/brand"
+    },
+    {
+      "type": "roblox",
+      "name": "Roblox",
+      "status": "available",
+      "color": "#000000",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "roblox",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/roblox.svg",
+        "sha256": "9245b2f23fde91a5ef34f36aea32c1bf08a1a1254c08b86e7f060a4f72986234",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": "https://en.help.roblox.com/hc/en-us/articles/115001708126-Roblox-Name-and-Logo-Community-Usage-Guidelines"
+    },
+    {
+      "type": "spotify",
+      "name": "Spotify",
+      "status": "available",
+      "color": "#1ED760",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "spotify",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/spotify.svg",
+        "sha256": "b9ec9bec7769c35643981586d6ea0d675aaf3871b32f8a291bcac7a87fff0bc1",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": "https://developer.spotify.com/documentation/general/design-and-branding/#using-our-logo",
+      "style": {
+        "tile": "dark",
+        "glyph_scale": 0.5,
+        "reason": "Spotify: the green logo 'should only be used on a black or white background'; clear space = half the icon height."
+      },
+      "notes": [
+        "Spotify: icon never smaller than 21px digital; do not modify, rotate or recolor (verified 2026-12-16 at developer.spotify.com/documentation/design)."
+      ]
+    },
+    {
+      "type": "skype",
+      "name": "Skype",
+      "status": "unavailable",
+      "deprecated": true,
+      "reason": "Microsoft trademark terms: logos and product icons 'can never be used without an express license' (microsoft.com/en-us/legal/intellectualproperty/trademarks, checked 2026-12-16). Simple Icons removed Microsoft brands for this reason (PR #10019).",
+      "notes": [
+        "Font Awesome 6.x ships svgs/brands/skype.svg (CC BY 4.0, @ 840c215f89), but its copyright license does not grant Microsoft's trademark permission.",
+        "Discord: service can no longer be added by users."
+      ]
+    },
+    {
+      "type": "steam",
+      "name": "Steam",
+      "status": "available",
+      "color": "#000000",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "steam",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/steam.svg",
+        "sha256": "5eef8f31106b81956ed908490bcf8c73abe476aa58bb9041acdf70b0d42ebcae",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": "https://partner.steamgames.com/doc/marketing/branding"
+    },
+    {
+      "type": "tiktok",
+      "name": "TikTok",
+      "status": "available",
+      "color": "#000000",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "tiktok",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/tiktok.svg",
+        "sha256": "6f54ac8d325faacea8935bdc44cbed60206a6b408641799e5fea1cba7c1a0af7",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": null
+    },
+    {
+      "type": "twitch",
+      "name": "Twitch",
+      "status": "available",
+      "color": "#9146FF",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "twitch",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/twitch.svg",
+        "sha256": "dbe27bc02a01b8d89b6259cacef328c9fa70bb13c29f38c36eb1421863f6f0b6",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": "https://brand.twitch.tv"
+    },
+    {
+      "type": "twitter",
+      "name": "X (Twitter)",
+      "status": "available",
+      "color": "#000000",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "x",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/x.svg",
+        "sha256": "693e68863eceb8dc9f72e2acd386ab9c20a10858dab2c076212f7084cb7a32fe",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": "https://about.x.com/en/who-we-are/brand-toolkit",
+      "notes": [
+        "Discord labels this service 'X (Twitter)'; the current X logo is used (Simple Icons no longer has the Twitter bird)."
+      ]
+    },
+    {
+      "type": "xbox",
+      "name": "Xbox",
+      "status": "unavailable",
+      "reason": "Microsoft trademark terms: logos and product icons 'can never be used without an express license' (checked 2026-12-16). Simple Icons removed Xbox for this reason (PR #10019).",
+      "notes": [
+        "Font Awesome 6.x ships svgs/brands/xbox.svg (CC BY 4.0, @ 840c215f89), but its copyright license does not grant Microsoft's trademark permission. Microsoft's Xbox Fansite Guidelines may apply to fan sites; not evaluated."
+      ]
+    },
+    {
+      "type": "youtube",
+      "name": "YouTube",
+      "status": "available",
+      "color": "#FF0000",
+      "color_source": "Simple Icons data/simple-icons.json @ e435c5fbdd",
+      "source": {
+        "provider": "simple-icons",
+        "icon": "youtube",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/e435c5fbddb13e490f4746281cda378a3c9e7001/icons/youtube.svg",
+        "sha256": "5038808acbbc4e6edda16cbeb1cc6dec80e4e4ee4e227e039c41229fa222aa8c",
+        "license": "CC0-1.0 (Simple Icons); logo is a trademark of its owner",
+        "attribution": "Simple Icons (https://simpleicons.org)"
+      },
+      "guidelines": "https://www.youtube.com/howyoutubeworks/resources/brand-resources/#logos-icons-and-colors",
+      "style": {
+        "tile": "light",
+        "reason": "A white backing keeps the play triangle white, as in YouTube's own icon."
+      },
+      "notes": [
+        "YouTube's icon rules live at brand.youtube (image-only page, not retrievable here). Review minimum size and color rules before public use."
+      ]
+    }
+  ]
+}
