@@ -1,0 +1,19 @@
+{
+  "id": "album-adaptive",
+  "name": "Album Adaptive",
+  "description": "Discord layout on a blurred backdrop of the current Spotify album art (or activity artwork).",
+  "extends": "discord-dark",
+  "profile_colors": false,
+  "tokens": {
+    "background": "#1e1f22",
+    "surface": "#0000004d",
+    "text": "#ffffff",
+    "text_strong": "#ffffff",
+    "text_muted": "#ffffffb8",
+    "border": "#ffffff1f",
+    "pill": "#ffffff1f",
+    "track": "#ffffff40",
+    "progress": "#ffffff",
+    "backdrop": "album"
+  }
+}

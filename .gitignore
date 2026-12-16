@@ -151,6 +151,8 @@ activemq-data/
 
 # Environments
 .env
+.env.*
+.npmrc
 .envrc
 .venv
 env/
@@ -221,3 +223,33 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ---------------------------------------------------------------------------
+# Statuscord
+# ---------------------------------------------------------------------------
+# Captured browser requests (curl/HAR) contain Discord authorization tokens and
+# cookies. NEVER commit them.
+rawcurlfetch.txt
+*.har
+*.curl.txt
+
+# Local runtime data (SQLite databases, render caches, uploaded media)
+/data/
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+*.db
+
+# Discord-originated reference artwork (see docs/assets-and-licensing.md).
+# Keep locally as reference; do not redistribute in this GPL repository.
+/.assets/
+/.scripts/
+/discord-profile-popout.css
+
+# Node / SvelteKit
+node_modules/
+.svelte-kit/
+web/build/
+
+# The Python template above ignores every `lib/` directory; SvelteKit needs src/lib.
+!/web/src/lib/

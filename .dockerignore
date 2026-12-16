@@ -1,0 +1,23 @@
+# Keep secrets, local data and reference material out of the build context.
+.git
+.env
+.env.*
+**/.env
+**/.env.*
+**/.npmrc
+rawcurlfetch.txt
+*.har
+*.curl.txt
+data/
+.assets/
+.scripts/
+discord-profile-popout.css
+.venv/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+web/node_modules/
+web/.svelte-kit/
+web/build/
+tests/
+docs/

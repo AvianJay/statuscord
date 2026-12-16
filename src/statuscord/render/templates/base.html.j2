@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>{% block title %}Statuscord{% endblock %}</title>
+<link rel="stylesheet" href="{{ static_url('card.css') }}" />
+<link rel="stylesheet" href="{{ static_url('page.css') }}" />
+<link rel="icon" href="{{ static_url('favicon.svg') }}" type="image/svg+xml" />
+{% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}sc-page{% endblock %}">
+{% block body %}{% endblock %}
+</body>
+</html>

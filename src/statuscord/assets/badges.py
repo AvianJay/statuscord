@@ -1,0 +1,172 @@
+"""Badge registry.
+
+Badge *ownership* rules (never inferred from asset availability):
+
+* ``public_flags`` badges are verified for any user through the official User object.
+* ``premium`` (Nitro) is verified at login through OAuth2 ``identify`` (``premium_type``) and may be stale.
+* Account age is *derived* from the user's snowflake and is opt-in.
+* Everything else can only be *self-declared* by the user and is always marked unverified.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import datetime
+from functools import lru_cache
+from importlib import resources
+from typing import Any
+
+from ..models.profile import Badge, BadgeSource
+
+# Display order, roughly following Discord's profile ordering.
+FLAG_ORDER = [
+    "staff", "partner", "certified_moderator", "hypesquad", "hypesquad_house_1", "hypesquad_house_2",
+    "hypesquad_house_3", "bug_hunter_level_1", "bug_hunter_level_2", "active_developer",
+    "verified_developer", "early_supporter",
+]  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
+class BadgeDef:
+    id: str
+    name: str
+    icon_url: str | None
+    family: str | None = None
+    bit: int | None = None
+    threshold: int | None = None
+    unit: str | None = None
+
+
+class BadgeCatalog:
+    def __init__(self, data: dict[str, Any]) -> None:
+        template = data.get("icon_url_template", "https://cdn.discordapp.com/badge-icons/{hash}.png")
+
+        def icon(h: str | None) -> str | None:
+            return template.format(hash=h) if h else None
+
+        self.flags: dict[int, BadgeDef] = {}
+        for entry in data.get("flags", []):
+            self.flags[int(entry["bit"])] = BadgeDef(
+                id=entry["id"],
+                name=entry["name"],
+                icon_url=icon(entry.get("icon_hash")),
+                bit=int(entry["bit"]),
+            )
+        p = data.get("premium") or {}
+        self.premium_def = BadgeDef(
+            id=p.get("id", "premium"), name=p.get("name", "Nitro"), icon_url=icon(p.get("icon_hash"))
+        )
+        self.declarable: dict[str, BadgeDef] = {}
+        for entry in data.get("declarable", []):
+            self.declarable[entry["id"]] = BadgeDef(
+                id=entry["id"],
+                name=entry["name"],
+                icon_url=icon(entry.get("icon_hash")),
+                family=entry.get("family"),
+                threshold=entry.get("threshold"),
+                unit=entry.get("unit"),
+            )
+        self.tiered: dict[str, list[BadgeDef]] = {}
+        for family in data.get("tiered", []):
+            defs = []
+            for tier in family.get("tiers", []):
+                bid = tier["id"]
+                d = BadgeDef(
+                    id=bid,
+                    name=f"{family['name']}: {tier['name']}",
+                    icon_url=tier.get("icon_url"),
+                    family=family["family"],
+                    threshold=tier.get("threshold"),
+                    unit=tier.get("unit"),
+                )
+                defs.append(d)
+                self.declarable[bid] = d
+            self.tiered[family["family"]] = defs
+        self._order = {bid: i for i, bid in enumerate(FLAG_ORDER)}
+
+    @classmethod
+    @lru_cache(maxsize=1)
+    def default(cls) -> BadgeCatalog:
+        text = resources.files("statuscord.assets.data").joinpath("badges.json").read_text(encoding="utf-8")
+        return cls(json.loads(text))
+
+    # ------------------------------------------------------------------ verified
+    def from_public_flags(self, flags: int) -> list[Badge]:
+        badges = [
+            Badge(
+                id=d.id,
+                name=d.name,
+                icon_url=d.icon_url,
+                source=BadgeSource.DISCORD_PUBLIC_FLAGS,
+                verified=True,
+            )
+            for bit, d in self.flags.items()
+            if flags & (1 << bit)
+        ]
+        badges.sort(key=lambda b: self._order.get(b.id, 999))
+        return badges
+
+    def premium(self, premium_type: int | None) -> Badge | None:
+        if not premium_type:
+            return None
+        d = self.premium_def
+        return Badge(
+            id=d.id,
+            name=d.name,
+            icon_url=d.icon_url,
+            source=BadgeSource.DISCORD_OAUTH,
+            verified=True,
+            description="Verified through Discord login; may be out of date.",
+        )
+
+    # ------------------------------------------------------------------ derived / declared
+    def account_age(self, created_at: datetime, now: datetime) -> Badge | None:
+        tiers = self.tiered.get("account_age") or []
+        years = _full_years(created_at, now)
+        eligible = [t for t in tiers if t.threshold is not None and years >= t.threshold]
+        if not eligible:
+            return None
+        tier = max(eligible, key=lambda t: t.threshold or 0)
+        return Badge(
+            id="account_age",
+            name=tier.name,
+            icon_url=tier.icon_url,
+            source=BadgeSource.DERIVED,
+            verified=False,
+            tier=tier.id.split(":", 1)[-1],
+            description="Computed from the account creation date; Discord may display it differently.",
+        )
+
+    def declared(self, ids: list[str]) -> list[Badge]:
+        badges: list[Badge] = []
+        seen: set[str] = set()
+        for bid in ids:
+            d = self.declarable.get(bid)
+            if d is None or bid in seen:
+                continue
+            seen.add(bid)
+            badges.append(
+                Badge(
+                    id=d.id,
+                    name=d.name,
+                    icon_url=d.icon_url,
+                    source=BadgeSource.USER_DECLARED,
+                    verified=False,
+                    description="Self-declared by the user; not verified by Discord.",
+                )
+            )
+        return badges
+
+    def declarable_options(self) -> list[dict[str, Any]]:
+        return [
+            {"id": d.id, "name": d.name, "family": d.family, "icon_url": d.icon_url}
+            for d in self.declarable.values()
+        ]
+
+
+def _full_years(start: datetime, end: datetime) -> int:
+    years = end.year - start.year
+    if (end.month, end.day) < (start.month, start.day):
+        years -= 1
+    return max(0, years)

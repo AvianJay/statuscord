@@ -1,0 +1,36 @@
+Statuscord
+Copyright (C) 2026 Statuscord contributors
+
+Statuscord is free software licensed under the GNU General Public License,
+version 3 or (at your option) any later version. See LICENSE.
+
+Statuscord is an independent, unofficial project. It is not affiliated with,
+endorsed by, or sponsored by Discord Inc. "Discord", "Nitro" and related marks,
+as well as badges, avatar decorations, nameplates, profile effects and other
+Discord artwork, are property of Discord Inc. Statuscord does not redistribute
+Discord artwork; such images are referenced by ID/hash and fetched at runtime
+from Discord's CDN. User avatars, banners and other user content belong to
+their respective owners.
+
+-------------------------------------------------------------------------------
+Third-party material
+-------------------------------------------------------------------------------
+
+Google Material Icons / Material Symbols
+  https://github.com/google/material-design-icons
+  Copyright Google LLC. Licensed under the Apache License, Version 2.0
+  (see LICENSES/Apache-2.0.txt).
+  Used in src/statuscord/assets/icons.py (platform icons):
+    - "public"               (Material Icons, 24px)           -> web
+    - "desktop_windows"      (Material Symbols, FILL1, 24px)  -> desktop
+    - "smartphone"           (Material Symbols, FILL1, 24px)  -> mobile
+    - "head_mounted_device"  (Material Symbols, FILL1, 24px)  -> vr
+    - "sports_esports"       (Material Symbols, FILL1)        -> embedded
+      MODIFIED: path cropped and scaled by x0.03 into a 0 0 24 24 viewBox.
+  The SVG path data is reproduced unchanged except where marked MODIFIED.
+
+Status indicator shapes (online/idle/dnd/offline/streaming) in
+src/statuscord/assets/icons.py are original Statuscord geometry (GPL-3.0-or-later).
+
+Badge metadata in src/statuscord/assets/data/badges.json contains only
+identifiers, labels and Discord CDN icon hashes (no image data).

@@ -1,0 +1,159 @@
+{#- Card components. Output must stay well-formed XHTML: quoted attributes, self-closed void
+    elements, no HTML-only entities. Every value is autoescaped; images go through img(). -#}
+
+{%- macro anim_img(image, cls, alt="") -%}
+{%- if o.static -%}
+{%- set src = img(image.pick(o.animate)) -%}
+{%- if src %}<img class="{{ cls }}" src="{{ src }}" alt="{{ alt }}" />{% endif -%}
+{%- elif o.animate and image.animated -%}
+<picture class="sc-pic"><source srcset="{{ image.static_url }}" media="(prefers-reduced-motion: reduce)" /><img class="{{ cls }}" src="{{ image.url }}" alt="{{ alt }}" /></picture>
+{%- else -%}
+<img class="{{ cls }}" src="{{ image.static_url }}" alt="{{ alt }}" />
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro avatar_block() -%}
+<div class="sc-avatar-wrap">{{ parts.avatar }}{% if vm.decoration and o.decoration %}{{ anim_img(vm.decoration, "sc-deco") }}{% endif %}{% if o.show_status %}{{ parts.status }}{% endif %}</div>
+{%- endmacro -%}
+
+{%- macro cs_content() -%}
+{%- set cs = vm.custom_status -%}
+{%- if cs.emoji -%}
+{%- if cs.emoji.url -%}
+{%- set esrc = img(cs.emoji.url) -%}
+{%- if esrc %}<img class="sc-cs-emoji" src="{{ esrc }}" alt=":{{ cs.emoji.name }}:" />{% elif cs.emoji.name %}<span class="sc-cs-emoji-text">:{{ cs.emoji.name }}:</span>{% endif -%}
+{%- elif cs.emoji.name -%}
+<span class="sc-cs-emoji-text">{{ cs.emoji.name }}</span>
+{%- endif -%}
+{%- endif -%}
+{%- if cs.text %}<span class="sc-cs-text">{{ cs.text }}</span>{% endif -%}
+{%- endmacro -%}
+
+{%- macro server_tag() -%}
+{%- set st = vm.server_tag -%}
+<span class="sc-tag" title="Server tag">{% if st.badge_url %}{% set bsrc = img(st.badge_url) %}{% if bsrc %}<img class="sc-tag-badge" src="{{ bsrc }}" alt="" />{% endif %}{% endif %}<span class="sc-tag-text">{{ st.tag }}</span></span>
+{%- endmacro -%}
+
+{%- macro names() -%}
+<section class="sc-names">
+{%- if vm.nameplate and o.nameplate -%}{%- set np = img(vm.nameplate.static_url) -%}{%- if np %}<img class="sc-nameplate" src="{{ np }}" alt="" />{% endif -%}{%- endif -%}
+<div class="sc-name-row"><h2 class="sc-display-name{% if o.name_gradient %} sc-display-name--gradient{% endif %}"{% if o.name_style %} style="{{ o.name_style }}"{% endif %}{% if vm.display_name_user_set %} title="Display name set on Statuscord"{% endif %}>{{ vm.display_name }}</h2>
+{%- if vm.bot %}<span class="sc-bot">App</span>{% endif -%}
+{%- if o.inline_platforms and vm.platforms %}<span class="sc-platforms">{% for p in vm.platforms %}{{ platform_icon(p.id, p.status, p.label ~ ": " ~ p.status_label) }}{% endfor %}</span>{% endif -%}
+</div>
+<div class="sc-subline"><span class="sc-username">{{ vm.handle }}</span>
+{%- if vm.pronouns %}<span class="sc-dot"></span><span class="sc-pronouns" title="Pronouns (set on Statuscord)">{{ vm.pronouns }}</span>{% endif -%}
+{%- if vm.server_tag and o.server_tag %}{{ server_tag() }}{% endif -%}
+</div>
+{%- if o.inline_custom_status and vm.custom_status %}<div class="sc-status-line">{{ cs_content() }}</div>
+{%- elif o.status_word %}<div class="sc-status-line"><span class="sc-status-word">{{ status_dot(vm.status) }}{{ vm.status_label }}</span></div>{% endif -%}
+</section>
+{%- endmacro -%}
+
+{%- macro header() -%}
+{%- if o.header_mode == "banner" -%}
+<header class="sc-header"><div class="sc-banner"{% if o.banner_color %} style="--sc-banner-color:{{ o.banner_color }}"{% endif %}>
+{%- if vm.banner and o.banner %}{{ anim_img(vm.banner, "sc-banner-img") }}{% endif -%}
+</div>{{ avatar_block() }}
+{%- if o.bubble and vm.custom_status %}<div class="sc-bubble" title="{{ vm.custom_status.text }}"><div class="sc-bubble-inner">{{ cs_content() }}</div></div>{% endif -%}
+</header>
+{%- else -%}
+<header class="sc-header sc-header--{{ o.header_mode }}"{% if o.header_mode == "center" and o.banner_color %} style="--sc-banner-color:{{ o.banner_color }}"{% endif %}>{{ avatar_block() }}{{ names() }}</header>
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro badges_row() -%}
+{%- if vm.badges -%}
+<div class="sc-badges" role="list" aria-label="Badges">
+{%- for b in vm.badges[:o.max_badges] -%}
+{%- set bsrc = img(b.icon_url) if b.icon_url else none -%}
+<span class="sc-badge{% if b.marker %} sc-badge--{{ b.marker }}{% endif %}" role="listitem" title="{{ b.title }}" data-source="{{ b.source }}" data-verified="{{ 'true' if b.verified else 'false' }}">
+{%- if bsrc %}<img src="{{ bsrc }}" alt="{{ b.title }}" />{% else %}<span class="sc-badge-fallback" role="img" aria-label="{{ b.title }}">{{ b.name[:1] }}</span>{% endif -%}
+</span>
+{%- endfor -%}
+{%- if vm.badges|length > o.max_badges %}<span class="sc-badge-more" title="{{ vm.badges|length - o.max_badges }} more badges">+{{ vm.badges|length - o.max_badges }}</span>{% endif -%}
+</div>
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro progress_row(start, end, progress, elapsed, duration) -%}
+<div class="sc-progress-row"><span data-sc-position="{{ start }}" data-sc-end="{{ end }}">{{ elapsed }}</span><div class="sc-progress" data-sc-start="{{ start }}" data-sc-end="{{ end }}"><div class="sc-progress-fill" style="width:{{ '%.2f'|format(progress * 100) }}%"></div></div><span>{{ duration }}</span></div>
+{%- endmacro -%}
+
+{%- macro art(large_url, small_url, large_text, small_text) -%}
+<div class="sc-art">
+{%- set large = img(large_url) if large_url else none -%}
+{%- set small = img(small_url) if small_url else none -%}
+{%- if large %}<img class="sc-art-large{% if small %} sc-art-large--cut{% endif %}" src="{{ large }}" alt="{{ large_text }}" title="{{ large_text }}" />
+{%- else %}<div class="sc-art-placeholder">{{ icon("gamepad") }}</div>{% endif -%}
+{%- if small %}<img class="sc-art-small" src="{{ small }}" alt="{{ small_text }}" title="{{ small_text }}" />{% endif -%}
+</div>
+{%- endmacro -%}
+
+{%- macro activity_card(a) -%}
+<section class="sc-section sc-surface sc-activity" data-activity-type="{{ a.type }}"><h3 class="sc-heading">{{ a.heading }}{% if a.type == 2 %} {{ a.name }}{% endif %}</h3>
+<div class="sc-activity-row">{{ art(a.large_image, a.small_image, a.large_text, a.small_text) }}<div class="sc-activity-text"><div class="sc-activity-name">{{ a.name }}</div>
+{%- if a.details %}<div class="sc-line">{{ a.details }}</div>{% endif -%}
+{%- if a.state or a.party %}<div class="sc-line">{{ a.state }}{% if a.party %}{% if a.state %} {% endif %}({{ a.party }}){% endif %}</div>{% endif -%}
+{%- if a.timer_text and a.progress is none %}<div class="sc-line sc-timer-line">{{ icon("clock") }}{% if a.timer_kind == "elapsed" %}<span data-sc-elapsed="{{ a.start_ms }}">{{ a.timer_text }}</span>{% else %}<span data-sc-remaining="{{ a.end_ms }}">{{ a.timer_text }}</span><span> left</span>{% endif %}</div>{% endif -%}
+</div></div>
+{%- if a.progress is not none %}{{ progress_row(a.start_ms, a.end_ms, a.progress, a.elapsed_text, a.duration_text) }}{% endif -%}
+{%- if a.buttons and o.buttons %}<div class="sc-buttons">{% for label in a.buttons %}<span class="sc-btn" title="Button links are not shared with third parties">{{ label }}</span>{% endfor %}</div>{% endif -%}
+</section>
+{%- endmacro -%}
+
+{%- macro spotify_card() -%}
+{%- set s = vm.spotify -%}
+<section class="sc-section sc-surface sc-activity sc-spotify"><h3 class="sc-heading">Listening to Spotify</h3>
+<div class="sc-activity-row">{{ art(s.art_url, none, s.album, "") }}<div class="sc-activity-text"><div class="sc-activity-name">{{ s.song }}</div>
+{%- if s.artists %}<div class="sc-line">by {{ s.artists }}</div>{% endif -%}
+{%- if s.album %}<div class="sc-line">on {{ s.album }}</div>{% endif -%}
+</div></div>
+{%- if s.progress is not none %}{{ progress_row(s.start_ms, s.end_ms, s.progress, s.elapsed_text, s.duration_text) }}{% endif -%}
+</section>
+{%- endmacro -%}
+
+{%- macro platforms_section() -%}
+<section class="sc-section"><h3 class="sc-heading">Online on</h3><div class="sc-member-row">
+{%- for p in vm.platforms %}{{ platform_icon(p.id, p.status, p.label ~ ": " ~ p.status_label) }}<span>{{ p.label }}</span>{% endfor -%}
+</div></section>
+{%- endmacro -%}
+
+{%- macro section(w) -%}
+{%- if w == "badges" -%}{{ badges_row() }}
+{%- elif w == "custom_status" -%}
+{%- if vm.custom_status and not o.cs_elsewhere %}<section class="sc-section"><div class="sc-status-line">{{ cs_content() }}</div></section>{% endif -%}
+{%- elif w == "bio" -%}
+{%- if vm.bio %}<section class="sc-section sc-bio-section"><div class="sc-bio{% if o.bio_clamp %} sc-clamp sc-clamp-{{ o.bio_clamp }}{% endif %}" title="Bio set on Statuscord">{{ md(vm.bio) }}</div></section>{% endif -%}
+{%- elif w == "activities" -%}
+{%- for a in vm.activities[:o.max_activities] %}{{ activity_card(a) }}{% endfor -%}
+{%- elif w == "spotify" -%}
+{%- if vm.spotify %}{{ spotify_card() }}{% endif -%}
+{%- elif w == "platforms" -%}
+{%- if vm.platforms and not o.inline_platforms %}{{ platforms_section() }}{% endif -%}
+{%- elif w == "links" -%}
+{%- if vm.links %}<section class="sc-section"><h3 class="sc-heading">Links</h3><ul class="sc-link-list">{% for l in vm.links %}<li><a class="sc-link-chip" href="{{ l.url }}" rel="noopener nofollow ugc" target="_blank" title="{{ l.url }}">{{ icon("link") }}<span>{{ l.label }}</span></a></li>{% endfor %}</ul></section>{% endif -%}
+{%- elif w == "member_since" -%}
+<section class="sc-section"><h3 class="sc-heading">Member Since</h3><div class="sc-member-row">{{ icon("calendar") }}<time datetime="{{ vm.member_since_iso }}">{{ vm.member_since }}</time></div></section>
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro chrome() -%}
+{%- if o.variant == "xp" -%}
+<div class="sc-chrome" aria-hidden="true"><span class="sc-chrome-title">{{ vm.display_name }}</span><span class="sc-chrome-buttons"><i></i><i></i><i></i></span></div>
+{%- elif o.variant == "terminal" -%}
+<div class="sc-chrome" aria-hidden="true"><span class="sc-chrome-dots"><i></i><i></i><i></i></span><span class="sc-chrome-title">{{ vm.username }}@statuscord: ~</span></div>
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro card() -%}
+<div class="sc-card" data-layout="{{ o.layout }}" data-theme="{{ o.theme_id }}" data-sc-variant="{{ o.variant }}" data-sc-mode="{{ o.mode }}" data-sc-avatar-shape="{{ o.avatar_shape }}" data-sc-shadow="{{ o.shadow }}" data-sc-backdrop="{{ o.backdrop }}"{% if o.themed %} data-sc-themed="1"{% endif %}{% if o.transparent %} data-sc-transparent="1"{% endif %} data-user-id="{{ vm.user_id }}" style="{{ o.style }}">
+{%- if o.backdrop == "album" and o.backdrop_src %}<div class="sc-backdrop" aria-hidden="true"><img src="{{ o.backdrop_src }}" alt="" /></div>{% endif -%}
+<div class="sc-inner">{{ chrome() }}
+{%- if o.has_header %}{{ header() }}{% endif -%}
+<div class="sc-body">
+{%- if o.has_header and o.header_mode == "banner" %}{{ names() }}{% endif -%}
+{%- for w in o.sections %}{{ section(w) }}{% endfor -%}
+</div>
+</div></div>
+{%- endmacro -%}

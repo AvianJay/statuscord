@@ -1,0 +1,27 @@
+{#- Standalone widgets (/widget/{id}/{name}.html|.svg). Same XHTML rules as _card.html.j2. -#}
+{%- import "_card.html.j2" as c with context -%}
+
+{%- macro widget(name) -%}
+<div class="sc-card sc-widget sc-widget--{{ name }}" data-layout="widget" data-theme="{{ o.theme_id }}" data-sc-variant="{{ o.variant }}" data-sc-mode="{{ o.mode }}" data-sc-avatar-shape="{{ o.avatar_shape }}" data-sc-shadow="none" data-sc-backdrop="none"{% if o.transparent %} data-sc-transparent="1"{% endif %} data-user-id="{{ vm.user_id }}" style="{{ o.style }}">
+{%- if name == "status" -%}
+<div class="sc-widget-status" title="{{ vm.status_label }}">{{ status_dot(vm.status) }}<span>{{ vm.status_label }}</span>
+{%- if vm.platforms %}<span class="sc-platforms">{% for p in vm.platforms %}{{ platform_icon(p.id, p.status, p.label ~ ": " ~ p.status_label) }}{% endfor %}</span>{% endif -%}
+</div>
+{%- elif name == "platforms" -%}
+<div class="sc-widget-platforms">
+{%- for p in vm.platforms %}<span class="sc-platform-item">{{ platform_icon(p.id, p.status, p.label ~ ": " ~ p.status_label) }}<span>{{ p.label }}</span></span>
+{%- else %}<span class="sc-empty">Not connected</span>{% endfor -%}
+</div>
+{%- elif name == "avatar" -%}
+<div class="sc-widget-avatar">{{ c.avatar_block() }}</div>
+{%- elif name == "custom_status" -%}
+<div class="sc-widget-bubble">{% if vm.custom_status %}{{ c.cs_content() }}{% else %}<span class="sc-empty">No custom status</span>{% endif %}</div>
+{%- elif name == "activity" -%}
+<div class="sc-widget-box">{% if vm.activities %}{{ c.activity_card(vm.activities[0]) }}{% else %}<div class="sc-section sc-surface"><div class="sc-empty">Not playing anything right now</div></div>{% endif %}</div>
+{%- elif name == "spotify" -%}
+<div class="sc-widget-box">{% if vm.spotify %}{{ c.spotify_card() }}{% else %}<div class="sc-section sc-surface"><div class="sc-empty">Not listening to Spotify</div></div>{% endif %}</div>
+{%- elif name == "badges" -%}
+{%- if vm.badges %}{{ c.badges_row() }}{% else %}<div class="sc-badges"><span class="sc-badge-more">No badges</span></div>{% endif -%}
+{%- endif -%}
+</div>
+{%- endmacro -%}

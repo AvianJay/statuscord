@@ -1,0 +1,174 @@
+{
+  "_comment": "EXAMPLE ONLY - placeholder ids (000000000000000001...), not real emojis. Generate the real registry with `statuscord assets emoji sync --apply` and/or `statuscord assets emoji import`; it lives at STATUSCORD_EMOJI_REGISTRY_PATH (default data/emoji.json). See docs/assets-cli.md.",
+  "version": 1,
+  "application_id": "000000000000000000",
+  "emojis": {
+    "desktop_dnd": {
+      "id": "000000000000000001",
+      "animated": false,
+      "source": "manual",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "desktop_idle": {
+      "id": "000000000000000002",
+      "animated": false,
+      "source": "manual",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "desktop_offline": {
+      "id": "000000000000000003",
+      "animated": false,
+      "source": "manual",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "desktop_online": {
+      "id": "000000000000000004",
+      "animated": false,
+      "source": "manual",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "embedded_dnd": {
+      "id": "000000000000000005",
+      "animated": false,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source": "synced",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "embedded_idle": {
+      "id": "000000000000000006",
+      "animated": false,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source": "synced",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "embedded_offline": {
+      "id": "000000000000000007",
+      "animated": false,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source": "synced",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "embedded_online": {
+      "id": "000000000000000008",
+      "animated": false,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source": "synced",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "mobile_dnd": {
+      "id": "000000000000000009",
+      "animated": false,
+      "source": "manual",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "mobile_idle": {
+      "id": "000000000000000010",
+      "animated": false,
+      "source": "manual",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "mobile_offline": {
+      "id": "000000000000000011",
+      "animated": false,
+      "source": "manual",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "mobile_online": {
+      "id": "000000000000000012",
+      "animated": false,
+      "source": "manual",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "status_dnd": {
+      "id": "000000000000000013",
+      "animated": false,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source": "synced",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "status_idle": {
+      "id": "000000000000000014",
+      "animated": false,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source": "synced",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "status_offline": {
+      "id": "000000000000000015",
+      "animated": false,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source": "synced",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "status_online": {
+      "id": "000000000000000016",
+      "animated": false,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source": "synced",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "status_streaming": {
+      "id": "000000000000000017",
+      "animated": false,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source": "synced",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "vr_dnd": {
+      "id": "000000000000000018",
+      "animated": false,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source": "synced",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "vr_idle": {
+      "id": "000000000000000019",
+      "animated": false,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source": "synced",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "vr_offline": {
+      "id": "000000000000000020",
+      "animated": false,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source": "synced",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "vr_online": {
+      "id": "000000000000000021",
+      "animated": false,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source": "synced",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "web_dnd": {
+      "id": "000000000000000022",
+      "animated": false,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source": "synced",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "web_idle": {
+      "id": "000000000000000023",
+      "animated": false,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source": "synced",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "web_offline": {
+      "id": "000000000000000024",
+      "animated": false,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source": "synced",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    },
+    "web_online": {
+      "id": "000000000000000025",
+      "animated": false,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source": "synced",
+      "updated_at": "2026-12-16T00:00:00+00:00"
+    }
+  }
+}

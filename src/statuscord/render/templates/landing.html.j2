@@ -1,0 +1,33 @@
+{% extends "base.html.j2" %}
+{% block title %}Statuscord — Your presence. Everywhere.{% endblock %}
+{% block head %}
+<meta name="description" content="Statuscord turns your Discord presence and profile into live embeds, SVG cards, badges and a Lanyard-compatible API. Open source, privacy first." />
+<meta property="og:title" content="Statuscord" />
+<meta property="og:description" content="Your presence. Everywhere." />
+<meta property="og:site_name" content="Statuscord" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="{{ public_url }}/" />
+<meta name="theme-color" content="#5865f2" />
+{% endblock %}
+{% block body_class %}sc-page sc-page--landing{% endblock %}
+{% block body %}
+<div class="sc-page-bg" style="--sc-page-accent:#5865f2" aria-hidden="true"></div>
+<header class="sc-topbar">
+  <a class="sc-brand" href="/">{{ logo }}<span>Statuscord</span></a>
+  <nav><a href="/docs">API docs</a><a href="/dashboard">Dashboard</a></nav>
+</header>
+<main class="sc-hero">
+  <h1>Your presence.<br />Everywhere.</h1>
+  <p class="sc-lede">Statuscord publishes your Discord status, activities and profile — only the parts you choose — as live embeds, SVG cards for READMEs, status badges and a Lanyard-compatible API.</p>
+  <p><a class="sc-cta" href="/auth/login">{{ discord_mark }}<span>Log in with Discord</span></a></p>
+  <ul class="sc-features">
+    <li><strong>Private by default.</strong> Choose which activities and profile details to share before you publish.</li>
+    <li><strong>Live everywhere.</strong> Profile pages and embeds update in real time over WebSocket.</li>
+    <li><strong>For your README.</strong> Add a self-contained SVG card or a compact status badge.</li>
+    <li><strong>Open source.</strong> GPL-3.0 licensed and self-hostable.</li>
+  </ul>
+</main>
+<footer class="sc-legal">
+  <p>Statuscord is an independent open-source project. It is not affiliated with, endorsed by or sponsored by Discord Inc. “Discord” is a trademark of Discord Inc.</p>
+</footer>
+{% endblock %}

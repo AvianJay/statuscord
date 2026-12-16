@@ -1,0 +1,18 @@
+{% extends "base.html.j2" %}
+{% block title %}Not found · Statuscord{% endblock %}
+{% block head %}<meta name="robots" content="noindex" />{% endblock %}
+{% block body_class %}{% if embed %}sc-embed{% else %}sc-page sc-page--notfound{% endif %}{% endblock %}
+{% block body %}
+{% if embed %}
+<div class="sc-embed-empty">This Statuscord profile is not public.</div>
+{% else %}
+<div class="sc-page-bg" style="--sc-page-accent:#4e5058" aria-hidden="true"></div>
+<header class="sc-topbar"><a class="sc-brand" href="/">{{ logo }}<span>Statuscord</span></a></header>
+<main class="sc-hero sc-hero--small">
+  <h1>Profile not found</h1>
+  <p class="sc-lede">This profile does not exist or its owner has not made it public.</p>
+  <p><a class="sc-cta sc-cta--ghost" href="/">Go to Statuscord</a></p>
+</main>
+<footer class="sc-legal"><p>Statuscord is not affiliated with Discord Inc.</p></footer>
+{% endif %}
+{% endblock %}

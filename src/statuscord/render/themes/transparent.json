@@ -1,0 +1,22 @@
+{
+  "id": "transparent",
+  "name": "Transparent",
+  "description": "No card background: white text with a soft shadow, made for stream overlays and dark pages.",
+  "extends": "discord-dark",
+  "supports_transparent": true,
+  "profile_colors": false,
+  "tokens": {
+    "background": "transparent",
+    "surface": "#00000059",
+    "text": "#ffffff",
+    "text_strong": "#ffffff",
+    "text_muted": "#ffffffb3",
+    "border": "transparent",
+    "pill": "#00000047",
+    "track": "#ffffff40",
+    "progress": "#ffffff",
+    "banner_height": "0",
+    "border_width": "0",
+    "shadow": "none"
+  }
+}

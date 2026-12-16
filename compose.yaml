@@ -1,0 +1,64 @@
+# Statuscord — docker compose
+#
+#   cp examples/statuscord.conf .env   # fill in Discord credentials + secret key
+#   docker compose up -d                       # single process: API + gateway collector + SQLite
+#   docker compose --profile tunnel up -d      # + Cloudflare Tunnel (set CLOUDFLARE_TUNNEL_TOKEN)
+#   docker compose build statuscord && docker compose --profile split up -d api collector
+#
+services:
+  statuscord:
+    build:
+      context: .
+      target: ${STATUSCORD_IMAGE_TARGET:-full}
+    image: statuscord:${STATUSCORD_IMAGE_TARGET:-full}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      STATUSCORD_ROLE: all
+    volumes:
+      - ./data:/data
+    ports:
+      - "127.0.0.1:8080:8080"   # expose through a reverse proxy / tunnel, not directly
+
+  # -------------------------------------------------------------- optional: Cloudflare Tunnel
+  cloudflared:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on: [statuscord]
+
+  # -------------------------------------------------------------- optional: split API / collector
+  valkey:
+    profiles: ["split"]
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]   # presence is state, not history
+
+  api:
+    profiles: ["split"]
+    image: statuscord:${STATUSCORD_IMAGE_TARGET:-full}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      STATUSCORD_ROLE: api
+      STATUSCORD_REDIS_URL: redis://valkey:6379/0
+    volumes:
+      - ./data:/data
+    ports:
+      - "127.0.0.1:8081:8080"
+    depends_on: [valkey]
+
+  collector:
+    profiles: ["split"]
+    image: statuscord:${STATUSCORD_IMAGE_TARGET:-full}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      STATUSCORD_ROLE: collector
+      STATUSCORD_REDIS_URL: redis://valkey:6379/0
+    volumes:
+      - ./data:/data
+    depends_on: [valkey]

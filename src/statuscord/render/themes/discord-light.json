@@ -1,0 +1,20 @@
+{
+  "id": "discord-light",
+  "name": "Discord Light",
+  "description": "The current Discord profile popout in the light theme.",
+  "extends": "discord-dark",
+  "tokens": {
+    "background": "#ffffff",
+    "surface": "#ffffff",
+    "text": "#2e2e34",
+    "text_strong": "#28282d",
+    "text_muted": "#6c6d76",
+    "link": "#006dd4",
+    "border": "#97979f33",
+    "pill": "#97979f1f",
+    "code": "#5865f20a",
+    "track": "#97979f47",
+    "progress": "#4e4f57",
+    "mode": "light"
+  }
+}

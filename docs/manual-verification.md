@@ -1,0 +1,44 @@
+# Manual verification checklist
+
+Automated tests cover normalization, privacy filtering, storage, the REST/WebSocket protocol, Components V2
+payload rules and rendering output **offline**. The following Discord integrations have **not** been exercised
+against real Discord services and must be verified with a real application before claiming they work.
+
+## Gateway collector
+- [ ] Bot connects with intents `GUILDS | GUILD_PRESENCES` (`/readyz` shows `connected: true`).
+- [ ] `GUILD_CREATE` presences for opted-in members are stored; non-opted-in members are dropped
+      (`/readyz` → `dropped_unmonitored` increases, `/v1/users/{id}` stays 404).
+- [ ] Opting in triggers a member/presence request (op 8 with `user_ids`, `presences: true`) and the presence
+      appears without the user changing status. Confirm whether this works without the Server Members intent.
+- [ ] Per-platform statuses: desktop + mobile simultaneously with different statuses; web; **VR** (Meta Quest
+      app) shows `vr`; check whether `embedded` (console) is ever received by a bot.
+- [ ] Spotify, game Rich Presence (app assets, `mp:external` images), custom status with unicode and custom emoji.
+- [ ] Custom status withheld for users whose Profile Privacy restricts it (expected: absent).
+- [ ] Reconnect/resume after network loss; restart recovers presences.
+
+## OAuth2
+- [ ] `/auth/login` → consent → `/auth/callback` creates a session; access token is revoked afterwards.
+- [ ] PKCE (`code_challenge` S256 + `code_verifier`) accepted together with the client secret.
+- [ ] `/auth/login?join=1` with `STATUSCORD_DISCORD_OAUTH_AUTO_JOIN=true` adds the user to the home guild.
+
+## Link previews (Discord clients: desktop, web, iOS, Android)
+- [ ] Paste a profile URL with a fresh `?v=` query; the Component Embed renders (also check
+      <https://discord.com/developers/embeds>).
+- [ ] Application emoji (`desktop_online` …) render inside the component embed; if they show as `:name:` text,
+      set `STATUSCORD_DISCORD_COMPONENT_EMBED_APP_EMOJI=false`.
+- [ ] `<t:…:R>` timestamps render; avatar/album-art thumbnails load.
+- [ ] Open Graph fallback shows the 2× PNG card with its configured layout, or the avatar when PNG is disabled.
+- [ ] Cloudflare/WAF does not challenge `Discordbot`.
+
+## Slash commands & emojis
+- [ ] `statuscord discord sync-commands` registers `/presence` and `/statuscord`.
+- [ ] `/presence` replies with a Components V2 message; non-public users get an ephemeral refusal.
+- [ ] `statuscord assets emoji sync` (dry run) lists the plan; `--apply` uploads only missing emojis and records IDs.
+
+## Rendering
+- [ ] SVG card renders in a GitHub README (camo) with all images visible.
+- [ ] PNG endpoint with `STATUSCORD_PNG_BACKEND=chromium` inside the `full` Docker image (fonts incl. CJK/emoji).
+- [ ] Live iframe updates on presence change through a reverse proxy (WebSocket upgrade).
+
+## Docker
+- [ ] `docker build` for `slim` and `full` targets; `docker compose up`; health check turns healthy.

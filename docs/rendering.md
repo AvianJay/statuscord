@@ -1,0 +1,72 @@
+# Rendering and embedding
+
+Publish a profile in the [dashboard](dashboard.md) before sharing it. Use the numeric Discord ID for
+permanent integrations: the owner can change their profile slug. These examples use a fictional ID;
+replace the host and ID with your own.
+
+```html
+<iframe src="https://statuscord.com/embed/123456789012345678"
+        title="My Discord presence" width="420" height="640"
+        style="border:0;max-width:100%" loading="lazy"></iframe>
+```
+
+```markdown
+[![Discord presence](https://statuscord.com/card/123456789012345678.svg)](https://statuscord.com/u/123456789012345678)
+```
+
+An iframe updates without reloading the host page. Choose a height suitable for the number of sections
+you enable. Image embeds are snapshots: the viewer or an image proxy can cache them.
+
+## Public routes
+
+| Route | Response |
+| --- | --- |
+| `/@{slug}` or `/u/{id}` | Profile with full-length bio, live card, sharing links and preview metadata |
+| `/embed/{id}` | Framable, live HTML card; `full=1` uses the profile's expanded limits |
+| `/card/{id}.svg` | Self-contained SVG using XHTML in `foreignObject` |
+| `/card/{id}.png` | Static Chromium screenshot at 2× scale; `503` when unavailable |
+| `/badge/{id}.svg` | Compact pure SVG with no browser or external images required |
+| `/widget/{id}/{name}.html` or `.svg` | One live or static widget |
+| `/v1/users/{id}/component-embed` | Discord preview JSON, without the usual API envelope |
+| `/oembed?url={encoded-profile-url}` | oEmbed link metadata for a public profile on this instance |
+
+Standalone widget names: `status`, `platforms`, `avatar`, `custom_status`, `activity`, `spotify`, `badges`.
+`activity` shows the first visible Rich Presence activity. It is distinct from the `activities` **section**
+of a full card. For example, `/widget/123456789012345678/spotify.html` can be used in a stream overlay.
+
+### Appearance options
+
+Profiles, embeds, card images and widgets use the saved Card Studio settings unless the URL specifies
+an override. These parameters affect presentation only; they **cannot** reveal fields hidden by Visibility.
+
+* `theme`: `discord-dark`, `discord-light`, `discord-2020`, `minimal`, `terminal`, `windows-xp`,
+  `pixel`, `transparent` or `album-adaptive`.
+* `layout=profile` or `layout=compact` for cards.
+* `widgets=header,platforms,custom_status,activities,spotify`: select and order card sections. Additional
+  sections are `badges`, `bio`, `links`, `member_since`. The header, if enabled, always comes first;
+  device icons and custom status are incorporated into it.
+* `transparent=1` requests a transparent background on supporting themes. `animate=0` requests still
+  assets. PNG always uses still mode.
+* Badges instead accept `label`, `style=flat|flat-square|for-the-badge` and a comma-separated `show`
+  selection from `status`, `activity`, `custom`, `platforms`.
+
+Example: `/embed/123456789012345678?theme=terminal&layout=compact&widgets=header,platforms`.
+The live refresh retains these explicit options; unspecified settings follow the owner's later saves.
+
+## How it works
+
+`SnapshotService` checks publication and filters the snapshot. The render engine builds a view model,
+resolves validated tokens, and uses the same Jinja components for HTML, SVG and PNG. Server-generated
+images inline raster assets through `SafeImageFetcher`; the PNG browser runs offline with scripting off.
+SVG height is estimated, so check long bios and unusual fonts. If a viewer doesn't support `foreignObject`,
+use a PNG or badge. Enable PNG with the `png` extra, Playwright Chromium and
+`STATUSCORD_PNG_BACKEND=chromium`, or use the `full` [container](deployment.md).
+
+Live pages subscribe to `/socket?format=statuscord` and refresh a same-origin HTML fragment on changes.
+An unavailable profile clears the visible card. Public image requests check publication before consulting
+the render cache. A third party may still retain a previously downloaded copy.
+
+Public profile HTML includes Open Graph, oEmbed discovery and, when within bounds, a
+`discord:component-embed` JSON script in `<head>`. The builder drops optional details when necessary.
+When PNG is disabled the Open Graph image is the avatar. Discord previews are **not live**; the
+[integration checklist](manual-verification.md) covers the client-side rendering still to verify.

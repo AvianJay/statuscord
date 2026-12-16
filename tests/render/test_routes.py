@@ -1,0 +1,217 @@
+"""Public renderers, Discord discovery, and private Studio drafts against an offline runtime."""
+
+import json
+import re
+from html import unescape
+from urllib.parse import parse_qs, urlsplit
+from xml.etree import ElementTree
+
+import pytest
+
+from core_helpers import USER_ID, call, gateway_presence, login, seed_user
+from statuscord.assets.icons import PLATFORM_ICONS, STATUS_COLORS
+from statuscord.discord.components import EMBED_MAX_BYTES, validate_component_embed
+from statuscord.render.engine import STANDALONE_WIDGETS
+
+
+@pytest.fixture
+def public(render_client):
+    client, rt = render_client
+    call(client, seed_user, rt, presence=gateway_presence())
+    return client, rt
+
+
+def _svg(response):
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("image/svg+xml")
+    # Only parse markup produced in-process from our fixture, never a downloaded document.
+    root = ElementTree.fromstring(response.content)  # noqa: S314
+    assert root.tag == "{http://www.w3.org/2000/svg}svg"
+    assert not root.findall(".//{*}script")
+    for el in root.iter():
+        tag = el.tag.split("}")[-1]
+        if tag in ("img", "image"):
+            assert (el.get("src") or el.get("href")).startswith("data:image/")
+    return root
+
+
+def _fragment_url(html):
+    return unescape(re.search(r'data-fragment-url="([^"]+)"', html)[1])
+
+
+def test_discovery_only_on_public_profile_pages(public):
+    client, rt = public
+    headers = {"X-CSRF-Token": login(client, rt)}
+    profile = {"display_name": 'Mia & "Jay" </script>', "bio": "Building **Statuscord**"}
+    assert client.put("/api/me/profile", json=profile, headers=headers).status_code == 200
+    for path in ("/@phin", f"/u/{USER_ID}"):
+        response = client.get(path)
+        assert response.status_code == 200
+        head = response.text.split("</head>")[0]
+        assert '<meta property="og:url" content="http://testserver/@phin"' in head
+        assert '<meta property="og:image"' in head
+        assert '<link rel="alternate" type="application/json+oembed"' in head
+        assert 'title="Mia &amp; &quot;Jay&quot; &lt;/script&gt;"' in head
+        scripts = re.findall(r'<script id="discord:component-embed" [^>]*>(.*?)</script>', head, re.S)
+        assert len(scripts) == 1 and len(scripts[0].encode()) <= EMBED_MAX_BYTES
+        payload = json.loads(scripts[0])
+        assert validate_component_embed(payload) == []
+        assert payload["component"]["type"] == 17
+        assert "Visual Studio Code" in scripts[0]
+        assert response.headers["x-frame-options"] == "DENY"
+        assert "full=1" in _fragment_url(response.text)
+        assert response.text.count("<footer") == 1
+        assert '<footer class="sc-legal">' in response.text
+    assert "discord:component-embed" not in client.get(f"/embed/{USER_ID}").text
+
+
+def test_rendered_outputs_follow_visibility_and_revocation(public):
+    client, rt = public
+    paths = [
+        "/@phin",
+        f"/u/{USER_ID}",
+        f"/embed/{USER_ID}?fragment=1",
+        f"/card/{USER_ID}.svg",
+        f"/widget/{USER_ID}/activity.html",
+        f"/widget/{USER_ID}/spotify.svg",
+        f"/badge/{USER_ID}.svg",
+        f"/v1/users/{USER_ID}/component-embed",
+        "/oembed?url=http://testserver/@phin",
+    ]
+    assert "Let Go" in client.get(paths[3]).text
+    headers = {"X-CSRF-Token": login(client, rt)}
+    vis = {"spotify": False, "activities": False, "custom_status": False}
+    assert client.put("/api/me/visibility", json=vis, headers=headers).status_code == 200
+    for path in paths:
+        res = client.get(path)
+        assert res.status_code == 200
+        assert "Let Go" not in res.text
+        assert "Visual Studio Code" not in res.text
+        assert "building statuscord" not in res.text
+    call(client, rt.set_publication, USER_ID, False)
+    for path in paths:
+        res = client.get(path)
+        assert res.status_code == 404
+        assert "Phineas" not in res.text
+        assert "discord:component-embed" not in res.text
+
+
+def test_embed_and_widgets(public):
+    client, _ = public
+    response = client.get(f"/embed/{USER_ID}?theme=terminal&full=1&widgets=header,platforms")
+    assert "x-frame-options" not in response.headers
+    assert "frame-ancestors *" in response.headers["content-security-policy"]
+    url = _fragment_url(response.text)
+    args = parse_qs(urlsplit(url).query)
+    assert args["full"] == ["1"] and args["theme"] == ["terminal"]
+    fragment = client.get(url).text
+    assert "<footer" not in fragment
+    assert 'data-theme="terminal"' in fragment
+    assert "Desktop: Online" in fragment and "Mobile: Idle" in fragment
+    assert "Visual Studio Code" not in fragment
+    for widget in STANDALONE_WIDGETS:
+        base = f"/widget/{USER_ID}/{widget}"
+        page = client.get(base + ".html")
+        assert page.status_code == 200 and "x-frame-options" not in page.headers
+        assert f"sc-widget--{widget}" in client.get(_fragment_url(page.text)).text
+        _svg(client.get(base + ".svg"))
+    assert client.get(f"/widget/{USER_ID}/missing.svg").status_code == 404
+
+
+def test_live_refresh_follows_studio_except_explicit_overrides(public):
+    client, rt = public
+    auto = _fragment_url(client.get("/@phin").text)
+    pinned = _fragment_url(client.get(f"/embed/{USER_ID}?theme=pixel").text)
+    headers = {"X-CSRF-Token": login(client, rt)}
+    card = {"theme": "terminal", "layout": "compact", "widgets": ["header", "platforms"]}
+    assert client.put("/api/me/card", json=card, headers=headers).status_code == 200
+    for url, theme in ((auto, "terminal"), (pinned, "pixel")):
+        fragment = client.get(url).text
+        assert f'data-theme="{theme}"' in fragment
+        assert 'data-layout="compact"' in fragment
+        assert "Mobile: Idle" in fragment and "Visual Studio Code" not in fragment
+
+
+def test_registry_viewports_and_per_device_colors(public):
+    client, rt = public
+    badge = _svg(client.get(f"/badge/{USER_ID}.svg"))
+    devices = badge.findall("{*}svg")
+    assert [el.get("viewBox") for el in devices] == [
+        PLATFORM_ICONS["desktop"].view_box,
+        PLATFORM_ICONS["mobile"].view_box,
+    ]
+    assert [el.get("fill") for el in devices] == [STATUS_COLORS["online"], STATUS_COLORS["idle"]]
+    call(client, rt.collector.handle_presence, gateway_presence(client_status={"mobile": "online"}))
+    avatar = _svg(client.get(f"/widget/{USER_ID}/avatar.svg"))
+    phone = avatar.find('.//{*}svg[@class="sc-status-layer sc-st--online"]/{*}svg')
+    assert phone is not None and phone.get("viewBox") == PLATFORM_ICONS["mobile"].view_box
+
+
+def test_all_themes_and_layouts_are_valid_xhtml(public):
+    client, rt = public
+    for theme in rt.renderer.theme_summaries():
+        for layout in theme["layouts"]:
+            opts = {"theme": theme["id"], "layout": layout}
+            result = client.get(f"/card/{USER_ID}.svg", params=opts)
+            root = _svg(result)
+            assert root.find(".//{*}footer") is None
+            assert f'data-theme="{theme["id"]}"' in result.text
+            assert f'data-layout="{layout}"' in result.text
+            assert root.find(".//{*}image") is not None
+            assert int(root.get("width")) >= 240 and int(root.get("height")) > 100
+    _svg(client.get(f"/badge/{USER_ID}.svg", params={"label": "ART & DEV"}))
+    assert client.get(f"/card/{USER_ID}.png").status_code == 503
+
+
+def test_private_studio_preview_does_not_save_or_publish(render_client):
+    client, rt = render_client
+    call(client, seed_user, rt, public=False)
+    headers = {"X-CSRF-Token": login(client, rt)}
+    draft = {
+        "card": {"theme": "minimal", "tokens": {"width": "310px"}},
+        "profile": {"bio": "Draft **bio**!", "display_name": "Draft & Co"},
+    }
+    assert client.post("/api/me/preview", json=draft).status_code == 403
+    for fmt in ("html", "svg"):
+        res = client.post("/api/me/preview", json={**draft, "format": fmt}, headers=headers)
+        assert res.status_code == 200 and res.headers["cache-control"] == "no-store"
+        assert "Draft &amp; Co" in res.text and 'data-theme="minimal"' in res.text
+        assert "--sc-width:310px" in res.text
+        assert "<footer" not in res.text
+        if fmt == "svg":
+            _svg(res)
+        else:
+            assert "sandbox" in res.headers["content-security-policy"]
+            assert "discord:component-embed" not in res.text
+    me = client.get("/api/me").json()["data"]
+    assert not me["public"] and not me["profile"]["bio"]
+    assert me["card"]["theme"] == "discord-dark"
+    assert client.get("/@phin").status_code == 404
+    invalid = {"tokens": {"width": "900px"}}
+    for path, body in (("/api/me/preview", {"card": invalid}), ("/api/me/card", invalid)):
+        method = client.post if "preview" in path else client.put
+        assert method(path, json=body, headers=headers).status_code == 400
+
+
+def test_static_assets_and_home(render_client):
+    client, rt = render_client
+    assert client.get("/").status_code == 200
+    for name in ("card.css", "page.css", "favicon.svg", "live.js"):
+        url = rt.renderer.static_url(name)
+        res = client.get(url)
+        assert res.status_code == 200 and "immutable" in res.headers["cache-control"]
+        assert client.get(url, headers={"If-None-Match": res.headers["etag"]}).status_code == 304
+
+
+def test_png_with_chromium(png_client):
+    pytest.importorskip("playwright.async_api")
+    client, rt = png_client
+    call(client, seed_user, rt, presence=gateway_presence())
+    assert f"/card/{USER_ID}.png" in client.get("/@phin").text.split("</head>")[0]
+    res = client.get(f"/card/{USER_ID}.png")
+    if res.status_code == 503 and rt.renderer.png._failed:
+        pytest.skip("Chromium could not launch; install with playwright install chromium")
+    assert res.status_code == 200 and res.headers["content-type"] == "image/png"
+    assert res.content.startswith(b"\x89PNG\r\n\x1a\n")
+    assert int.from_bytes(res.content[16:20], "big") == 600
+    assert int.from_bytes(res.content[20:24], "big") > 600

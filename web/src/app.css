@@ -1,0 +1,432 @@
+/* Statuscord dashboard: global tokens and base elements.
+ * Palette: a deep sea-ink ground with one warm "signal" amber, used for the things that are
+ * live or primary. Mint and coral are reserved for success and danger feedback.
+ */
+
+:root {
+	color-scheme: dark;
+
+	--ground: #0d1a1f;
+	--ground-deep: #0a151a;
+	--panel: #12232a;
+	--raised: #182d35;
+	--raised-hover: #1e3740;
+	--line: #24404a;
+	--line-strong: #36596a;
+	--text: #e3eef0;
+	--muted: #9ab2b9;
+	--faint: #7b959d;
+
+	--signal: #ffb547;
+	--signal-strong: #ffc670;
+	--signal-soft: rgb(255 181 71 / 0.13);
+	--signal-ink: #261800;
+	--ok: #6fdcae;
+	--ok-soft: rgb(111 220 174 / 0.12);
+	--danger: #ff7d6e;
+	--danger-soft: rgb(255 125 110 / 0.12);
+	--focus: #ffd796;
+
+	--font-ui: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', system-ui, -apple-system,
+		'Segoe UI', sans-serif;
+	--font-code: 'Atkinson Hyperlegible Mono Variable', 'Atkinson Hyperlegible Mono', ui-monospace, 'Cascadia Mono',
+		Menlo, monospace;
+
+	--fs-small: 0.875rem;
+	--fs-body: 1rem;
+	--fs-h3: 1.125rem;
+	--fs-h2: 1.5rem;
+	--fs-h1: 2rem;
+	--fs-display: clamp(1.9rem, 1.3rem + 2.4vw, 2.75rem);
+
+	--r-s: 6px;
+	--r-m: 10px;
+	--r-l: 16px;
+	--gap: 1rem;
+	--content: 46rem;
+	--ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+	scroll-padding-top: 5rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	html {
+		scroll-behavior: smooth;
+	}
+}
+
+body {
+	margin: 0;
+	min-height: 100vh;
+	min-height: 100dvh;
+	background: var(--ground);
+	color: var(--text);
+	font-family: var(--font-ui);
+	font-size: var(--fs-body);
+	line-height: 1.55;
+	font-feature-settings: 'kern';
+	-webkit-font-smoothing: antialiased;
+}
+
+.app-root {
+	display: contents;
+}
+
+h1,
+h2,
+h3,
+h4 {
+	line-height: 1.2;
+	margin: 0;
+	font-weight: 750;
+	letter-spacing: -0.01em;
+	text-wrap: balance;
+}
+
+h1 {
+	font-size: var(--fs-h1);
+}
+h2 {
+	font-size: var(--fs-h2);
+}
+h3 {
+	font-size: var(--fs-h3);
+}
+
+p {
+	margin: 0;
+	text-wrap: pretty;
+}
+
+a {
+	color: var(--signal-strong);
+	text-underline-offset: 0.18em;
+	text-decoration-thickness: 1px;
+}
+a:hover {
+	text-decoration-thickness: 2px;
+}
+
+code,
+pre,
+kbd {
+	font-family: var(--font-code);
+	font-size: 0.9em;
+}
+
+:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+::selection {
+	background: rgb(255 181 71 / 0.35);
+	color: #fff;
+}
+
+.visually-hidden {
+	position: absolute !important;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+.muted {
+	color: var(--muted);
+}
+.small {
+	font-size: var(--fs-small);
+}
+
+/* ---------------------------------------------------------------- buttons */
+
+.btn {
+	--btn-bg: var(--raised);
+	--btn-fg: var(--text);
+	--btn-line: var(--line-strong);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	min-height: 2.75rem;
+	padding: 0.55rem 1.1rem;
+	border: 1px solid var(--btn-line);
+	border-radius: var(--r-m);
+	background: var(--btn-bg);
+	color: var(--btn-fg);
+	font: inherit;
+	font-weight: 650;
+	line-height: 1.2;
+	text-decoration: none;
+	cursor: pointer;
+	transition:
+		background-color 120ms var(--ease),
+		border-color 120ms var(--ease);
+	-webkit-tap-highlight-color: transparent;
+}
+.btn:hover {
+	--btn-bg: var(--raised-hover);
+	text-decoration: none;
+}
+.btn:disabled,
+.btn[aria-disabled='true'] {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.btn-primary {
+	--btn-bg: var(--signal);
+	--btn-fg: var(--signal-ink);
+	--btn-line: var(--signal);
+}
+.btn-primary:hover {
+	--btn-bg: var(--signal-strong);
+	--btn-line: var(--signal-strong);
+}
+.btn-primary:disabled:hover {
+	--btn-bg: var(--signal);
+}
+.btn-quiet {
+	--btn-bg: transparent;
+	--btn-line: transparent;
+	color: var(--muted);
+	padding-inline: 0.6rem;
+}
+.btn-quiet:hover {
+	--btn-bg: var(--raised);
+	color: var(--text);
+}
+.btn-danger {
+	--btn-bg: transparent;
+	--btn-fg: var(--danger);
+	--btn-line: rgb(255 125 110 / 0.55);
+}
+.btn-danger:hover {
+	--btn-bg: var(--danger-soft);
+}
+.btn-danger-solid {
+	--btn-bg: var(--danger);
+	--btn-fg: #2a0600;
+	--btn-line: var(--danger);
+}
+.btn-small {
+	min-height: 2.25rem;
+	padding: 0.35rem 0.75rem;
+	font-size: var(--fs-small);
+}
+
+/* ---------------------------------------------------------------- form fields */
+
+.field {
+	display: grid;
+	gap: 0.35rem;
+}
+.field > label,
+.field-label {
+	font-weight: 650;
+}
+.field .hint {
+	color: var(--muted);
+	font-size: var(--fs-small);
+}
+.field .error {
+	color: var(--danger);
+	font-size: var(--fs-small);
+}
+
+input[type='text'],
+input[type='url'],
+input[type='search'],
+input:not([type]),
+textarea,
+select {
+	width: 100%;
+	min-height: 2.75rem;
+	padding: 0.6rem 0.75rem;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-m);
+	background: var(--ground-deep);
+	color: var(--text);
+	font: inherit;
+	font-size: max(16px, 1rem); /* prevents zoom-on-focus on iOS */
+}
+textarea {
+	min-height: 7rem;
+	resize: vertical;
+	line-height: 1.5;
+}
+input::placeholder,
+textarea::placeholder {
+	color: var(--faint);
+}
+input[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+	border-color: var(--danger);
+}
+select {
+	appearance: none;
+	background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+		linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+	background-position:
+		calc(100% - 1.1rem) 55%,
+		calc(100% - 0.75rem) 55%;
+	background-size: 0.35rem 0.35rem;
+	background-repeat: no-repeat;
+	padding-right: 2rem;
+}
+
+input[type='checkbox'] {
+	width: 1.25rem;
+	height: 1.25rem;
+	margin: 0;
+	accent-color: var(--signal);
+	flex: none;
+}
+
+/* Switch: a checkbox with role="switch". */
+input[type='checkbox'][role='switch'] {
+	appearance: none;
+	position: relative;
+	width: 3rem;
+	height: 1.75rem;
+	border-radius: 999px;
+	border: 1px solid var(--line-strong);
+	background: var(--ground-deep);
+	cursor: pointer;
+	transition:
+		background-color 140ms var(--ease),
+		border-color 140ms var(--ease);
+}
+input[type='checkbox'][role='switch']::after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 0.2rem;
+	width: 1.2rem;
+	height: 1.2rem;
+	border-radius: 50%;
+	background: var(--muted);
+	transform: translateY(-50%);
+	transition:
+		transform 160ms var(--ease),
+		background-color 140ms var(--ease);
+}
+input[type='checkbox'][role='switch']:checked {
+	background: var(--signal);
+	border-color: var(--signal);
+}
+input[type='checkbox'][role='switch']:checked::after {
+	background: var(--signal-ink);
+	transform: translate(1.2rem, -50%);
+}
+input[type='checkbox'][role='switch']:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+input[type='color'] {
+	width: 3rem;
+	height: 2.75rem;
+	padding: 0.2rem;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-m);
+	background: var(--ground-deep);
+	cursor: pointer;
+	flex: none;
+}
+input[type='color']:disabled {
+	opacity: 0.4;
+	cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------- page blocks */
+
+.page {
+	width: min(100% - 2rem, 72rem);
+	margin-inline: auto;
+	padding-block: 1.5rem 4rem;
+}
+
+.block {
+	display: grid;
+	gap: 1rem;
+	padding-block: 2.25rem;
+	border-top: 1px solid var(--line);
+}
+.block:first-of-type {
+	border-top: 0;
+	padding-top: 0.5rem;
+}
+.block-head {
+	display: grid;
+	gap: 0.35rem;
+	max-width: 40rem;
+}
+.block-head p {
+	color: var(--muted);
+}
+
+.panel {
+	border: 1px solid var(--line);
+	border-radius: var(--r-l);
+	background: var(--panel);
+	padding: 1rem;
+}
+@media (min-width: 40rem) {
+	.panel {
+		padding: 1.25rem 1.5rem;
+	}
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75rem;
+}
+
+.callout {
+	display: grid;
+	gap: 0.35rem;
+	padding: 0.85rem 1rem;
+	border-radius: var(--r-m);
+	border: 1px solid var(--line);
+	background: var(--raised);
+}
+.callout.warn {
+	border-color: rgb(255 181 71 / 0.45);
+	background: var(--signal-soft);
+}
+.callout.danger {
+	border-color: rgb(255 125 110 / 0.5);
+	background: var(--danger-soft);
+}
+.callout.ok {
+	border-color: rgb(111 220 174 / 0.45);
+	background: var(--ok-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		transition-duration: 0.01ms !important;
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+	}
+}

@@ -1,0 +1,86 @@
+"""Optional Chromium checks. All HTTP is routed to TestClient or a local image fixture."""
+
+import json
+import re
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import pytest
+
+from core_helpers import USER_ID, call, gateway_presence, login, seed_user
+from statuscord.api.webapp import BUILD_DIR_ENV
+
+playwright = pytest.importorskip("playwright.sync_api")
+WEB_BUILD = Path(__file__).resolve().parents[2] / "web" / "build"
+ORIGIN = "http://testserver"
+
+
+@pytest.fixture
+def page(render_client):
+    client, rt = render_client
+    call(client, seed_user, rt, presence=gateway_presence())
+    login(client, rt)
+    image = client.get("/static/favicon.svg").content
+
+    def serve(route):
+        request = route.request
+        url = urlsplit(request.url)
+        if url.netloc != "testserver":
+            if request.resource_type == "image":
+                return route.fulfill(body=image, content_type="image/svg+xml")
+            return route.abort()
+        headers = {k: v for k, v in request.headers.items() if k in {"content-type", "x-csrf-token"}}
+        res = client.request(request.method, request.url, headers=headers, content=request.post_data_buffer)
+        route.fulfill(status=res.status_code, headers=dict(res.headers), body=res.content)
+
+    with playwright.sync_playwright() as pw:
+        if not Path(pw.chromium.executable_path).is_file():
+            pytest.skip("Install Chromium with playwright install chromium")
+        browser = pw.chromium.launch()
+        try:
+            tab = browser.new_page(viewport={"width": 390, "height": 844})
+            tab.set_default_timeout(6000)
+            tab.route("**/*", serve)
+            yield tab
+        finally:
+            browser.close()
+
+
+@pytest.mark.skipif(not (WEB_BUILD / "200.html").is_file(), reason="Build the dashboard with npm run build")
+def test_studio_preview_and_save(page, render_client, monkeypatch):
+    monkeypatch.setenv(BUILD_DIR_ENV, str(WEB_BUILD))
+    client, _ = render_client
+    page.goto(ORIGIN + "/dashboard")
+    page.get_by_role("heading", name="Dashboard", exact=True).wait_for()
+    page.goto(ORIGIN + "/studio")
+    frame = page.frame_locator('iframe[title="Card preview"]')
+    frame.locator('.sc-card[data-layout="profile"]').wait_for()
+    page.get_by_label("Card layout").select_option("compact")
+    frame.locator('.sc-card[data-layout="compact"]').wait_for()
+    assert client.get("/api/me").json()["data"]["card"]["layout"] == "profile"
+    page.get_by_role("button", name="Save card").click()
+    page.get_by_text("Card saved.", exact=True).wait_for()
+    assert client.get("/api/me").json()["data"]["card"]["layout"] == "compact"
+    page.get_by_role("tab", name="Image (SVG)").click()
+    page.get_by_role("img", name="Card preview").wait_for()
+    assert page.get_by_role("img", name="Card preview").evaluate("img => img.naturalWidth") >= 340
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_live_page_clears_card_on_revocation(page, render_client):
+    client, rt = render_client
+
+    def subscribe(ws):
+        def receive(data):
+            if json.loads(data).get("op") == 2:
+                ws.send(json.dumps({"op": 0, "t": "INIT_STATE", "d": {"user_id": USER_ID}}))
+                call(client, rt.set_publication, USER_ID, False)
+                ws.send(json.dumps({"op": 0, "t": "PRESENCE_UPDATE", "d": {"user_id": USER_ID}}))
+
+        ws.on_message(receive)
+        ws.send(json.dumps({"op": 1, "d": {"heartbeat_interval": 30000}}))
+
+    page.route_web_socket(re.compile(".*"), subscribe)
+    page.goto(ORIGIN + "/@phin")
+    page.get_by_text("This Statuscord profile is not public.").wait_for()
+    assert page.locator(".sc-card, .sc-share").count() == 0
