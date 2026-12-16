@@ -137,8 +137,9 @@ export interface Me {
 export type PreviewFormat = 'html' | 'svg';
 
 export interface DiscordImport {
-	version: 1;
+	version: 1 | 2;
 	user_id: string;
+	profile?: { id?: string; bio?: string; pronouns?: string; accent_color?: number; theme_colors?: number[] };
 	[field: string]: unknown;
 }
 

@@ -87,7 +87,7 @@ class ProfileOverrides(StrictModel):
     theme_accent_color: int | None = Field(default=None, ge=0, le=_COLOR_MAX)
     links: list[LinkInput] = Field(default_factory=list, max_length=8)
     declared_badges: list[str] = Field(default_factory=list, max_length=24)
-    """Badge registry ids the user *claims*; always rendered as self-reported (unverified)."""
+    """Badge registry IDs claimed by the user; ownership remains unverified."""
     show_account_age_badge: bool = False
 
 

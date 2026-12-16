@@ -172,7 +172,7 @@ the data themselves (always labelled as user-provided).
 | Badges | `public_flags` badges (Staff, Partner, HypeSquad, Bug Hunter, Early Supporter, Verified Dev, Mod Alumni, Active Dev) | C | verified badges |
 | Badges | Nitro (`premium_type`) | C but returns 0 without partner-only `identify.premium` | effectively unavailable; code path kept |
 | Badges | Nitro tenure, boosting, quests, orbs, gifting, game time/variety, streaming | U | self-declared or imported, marked unverified |
-| Badges | account age | U as badge; creation date C (snowflake) | optional *derived* badge, labelled |
+| Badges | account age | U as badge; creation date C (snowflake) | optional badge, `derived` provenance in the API |
 | CDN | avatar, banner, decoration, guild tag badge (`guild-tag-badges/`), emoji, app assets | C | used |
 | CDN | `badge-icons/{hash}`, nameplate `assets/collectibles/…`, `clan-badges/`, decoration `passthrough` | E | used with fallbacks; hashes verified 2026-12-16 |
 | OAuth2 | `identify`, `guilds.join` (bot in guild + Create Invite), PKCE S256 | C | identify always; guilds.join only on explicit request |

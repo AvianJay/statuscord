@@ -67,7 +67,7 @@ against real Discord services and must be verified with a real application befor
       render in the link preview.
 - [ ] Fresh deployment: with an empty data directory, `statuscord assets emoji restore --apply` records all
       existing `brand_*` emojis (including `brand_discord`) and a following `sync --brands` dry run plans no uploads.
-- [ ] `/presence` for the same user shows the same buttons inside the container, above the footer.
+- [ ] `/presence` for the same user shows the same buttons and multiline bio inside the container.
 - [ ] Check the white/black backing tiles in Discord's light, dark and midnight themes at inline (22 px) size.
 - [ ] Owner review of brand rules flagged in docs/assets-and-licensing.md (Instagram, YouTube); Xbox, Skype and
       Amazon Music stay unavailable unless permission is obtained.

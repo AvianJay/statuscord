@@ -58,26 +58,28 @@ tests exercise the actual server protocol. No live Discord login, uploads or dep
 ## Profile import (optional)
 
 1. Sign in, open **Dashboard → Profile import**, and expand **Export from Discord Web**. Inspect the
-   script before using it. Open **your own** profile on discord.com. Run the script only if you understand
+   script before using it. Open **your own** profile and Badge Directory on discord.com. Run the script only if you understand
    it and your client allows it. Never disable browser protections, paste a token, or provide a network log.
-2. The snippet checks for a matching current account, reads only profile fields, and copies versioned JSON
-   locally. Review the clipboard contents in a local editor. The snippet does not send an export to
-   Statuscord. Skip this step and use the regular profile editor if the optional client interface is absent.
-3. Paste into **Profile import → Review on this device**. Nothing is selected initially. Check the fields you
-   want, review them, then choose **Import selected fields**. Only those fields are submitted. An import
+2. The snippet checks the current account and creates version 2 JSON locally. Review the clipboard contents
+   in a local editor. If copying fails, use the console output or downloaded JSON. The snippet does not
+   send an export to Statuscord. Leave `includeCatalog` and `inspectAssets` off for a basic export.
+3. Paste into **Profile import → Review on this device**. Version 1 files also work. Nothing is selected
+   initially. Select the fields you want, such as just your bio, banner or profile effect, then choose
+   **Import selected fields**. Only the selection and its account ID are submitted. An import
    replaces the previous one; it never turns on publishing. On an already published profile the selected
    fields may be public immediately. **View saved import → Delete imported data** removes the import.
 4. Manual profile edits take priority over imported bio, pronouns, theme and links. Clearing an override
    exposes the underlying imported value again. To hide a field use **Visibility**. Badges include Nitro
    and boost history. Links include connected accounts and custom preview links. Bio also governs custom
-   preview Markdown. Imported cosmetics require both Avatar decoration and Nameplate. Theme colors are
+   preview Markdown. Avatar decoration and Nameplate control those items, and both must be visible to
+   expose other equipped collectibles. Theme colors are
    part of public styling. The Discord identity button is not a user-provided link.
 
-This exporter is unofficial, not an ongoing sync. Discord updates can break it. In stock Web, only a
-matching avatar in your account panel and profile card allows a limited visible-field fallback; a default
-avatar or unsupported markup may result in no export. A client already exposing compatible named stores
-can provide more fields. Do not install a modification just to use this feature. See the
-[implementation notes](profile-import.md) for the exact limits. Imported data is never proof of ownership.
+No client modification is required. This is a one-time export: run it again after changing your profile.
+Available fields depend on the client build and what it has loaded. The limited visible-field fallback
+requires a matching avatar in your account panel and open profile. Badge and asset catalogs stay private;
+the card uses displayed badges, not every earned or cataloged badge. See the
+[implementation notes](profile-import.md) for details.
 
 ## Profile builder: Discord link previews
 

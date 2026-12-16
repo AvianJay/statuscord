@@ -189,7 +189,7 @@ and only the opted-in user's own assets are fetched.
 
 **Badge ownership is never inferred from asset availability.** Badges come only from `public_flags`,
 OAuth `premium_type`, the account-age calculation (opt-in), or user declarations. Declared badges
-are labeled *unverified* everywhere they are rendered.
+remain unverified in the API and dashboard, without changing their public appearance.
 
 ## Brand and look-and-feel risk (owner decision)
 

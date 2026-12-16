@@ -145,7 +145,7 @@ def _unique(items: list[tuple[str, Any]]) -> dict[str, Any]:
     return value
 
 
-async def _limited_json(request: Request, limit: int) -> dict[str, Any]:
+async def _limited_json(request: Request, limit: int, versions: tuple[int, ...] = (1,)) -> dict[str, Any]:
     """Bound input *before* decoding, including chunked transfers. Never echo the body."""
     if request.headers.get("content-type", "").partition(";")[0].lower().strip() != "application/json":
         raise ApiError(415, "invalid_format", "Expected application/json.")
@@ -156,10 +156,14 @@ async def _limited_json(request: Request, limit: int) -> dict[str, Any]:
         raw.extend(chunk)
     try:
         data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
-        if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1:
+        if (
+            not isinstance(data, dict)
+            or type(data.get("version")) is not int
+            or data["version"] not in versions
+        ):
             raise ValueError
     except (ValueError, RecursionError) as exc:
-        raise ApiError(400, "invalid_format", "Expected a version 1 JSON object.") from exc
+        raise ApiError(400, "invalid_format", "Expected a supported versioned JSON object.") from exc
     return data
 
 
@@ -172,17 +176,19 @@ async def put_import(
     request: Request, user: SessionUser = Depends(require_csrf), rt: Runtime = Depends(get_runtime)
 ) -> JSONResponse:
     """Only selected fields are submitted, never the original Discord response."""
-    raw = await _limited_json(request, MAX_IMPORT)
-    if raw.get("user_id") != user.record.id:
-        raise ApiError(400, "wrong_account", "The export must belong to your signed-in Discord account.")
+    raw = await _limited_json(request, MAX_IMPORT, (1, 2))
     try:
         imported = ProfileImport.model_validate(raw)
     except (ValidationError, RecursionError) as exc:
         raise ApiError(
             400, "invalid_import", "Invalid profile fields. Review your export and try again."
         ) from exc
+    if imported.user_id != user.record.id:
+        raise ApiError(400, "wrong_account", "The export must belong to your signed-in Discord account.")
     saved = imported.model_dump(mode="json", exclude_defaults=True)
-    if not set(saved) - {"version", "user_id"}:
+    if not (set(saved) - {"version", "user_id", "profile", "generated_at", "source"}) and not (
+        set(saved.get("profile", {})) - {"id"}
+    ):
         raise ApiError(400, "empty_import", "Select at least one field to share.")
     await rt.repo.save_extra(user.record.id, imported)
     await rt.bus.publish(Event(EventType.PROFILE, user.record.id))

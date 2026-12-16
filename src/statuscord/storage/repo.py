@@ -118,7 +118,15 @@ class Repository:
         if isinstance(value, ProfileImport) and value.user_id != user_id:
             raise ValueError("account mismatch")
         column = "embed_layout" if isinstance(value, EmbedLayout) else "imported"
-        data = value.model_dump(mode="json", exclude_none=True) if value else None
+        # Persist only the selected fields of this import version. Layout defaults,
+        # on the other hand, must survive future changes to the builder defaults.
+        data = (
+            value.model_dump(
+                mode="json", exclude_none=True, exclude_defaults=isinstance(value, ProfileImport)
+            )
+            if value
+            else None
+        )
         for attempt in range(2):
             try:
                 async with self.db.session() as s, s.begin():

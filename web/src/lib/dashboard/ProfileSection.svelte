@@ -19,6 +19,7 @@
 	let { me }: { me: Me } = $props();
 
 	const saver = new SaveState();
+	let imported = $derived(me.profile_import?.profile ?? me.profile_import);
 	let draft = $state<ProfileOverrides>(untrack(() => clone(me.profile)));
 	let dirty = $derived(!same(normalizeProfile(draft), me.profile));
 	let errors = $derived(profileErrors(draft));
@@ -115,7 +116,7 @@
 					id="pf-pronouns"
 					type="text"
 					bind:value={() => draft.pronouns ?? '', (v) => (draft.pronouns = v)}
-					placeholder={t.profile.pronounsPlaceholder}
+					placeholder={typeof imported?.pronouns === 'string' ? imported.pronouns : t.profile.pronounsPlaceholder}
 					maxlength={LIMITS.pronouns + 8}
 					autocomplete="off"
 					aria-invalid={showErrors && errors.pronouns ? 'true' : undefined}
@@ -132,6 +133,7 @@
 				<label for="pf-bio">{t.profile.bio}</label>
 				<textarea
 					id="pf-bio"
+					placeholder={typeof imported?.bio === 'string' ? imported.bio : ''}
 					bind:value={() => draft.bio ?? '', (v) => (draft.bio = v)}
 					rows="5"
 					aria-invalid={errors.bio ? 'true' : undefined}

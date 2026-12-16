@@ -11,8 +11,7 @@ Shared block builders serve two targets (docs/research/discord-component-embed.m
 * **Bot message** (slash command replies): ``{"flags": IS_COMPONENTS_V2, "components": [...]}``;
   ≤ 40 components, ≤ 4,000 Text Display characters.
 
-Both are *snapshots*: Discord never refreshes them. ``<t:unix:R>`` timestamps keep relative
-times correct when viewed later. Per-platform indicators use Statuscord Application Emojis
+Per-platform indicators use Statuscord Application Emojis
 (``desktop_online`` …) from the emoji registry, falling back to Unicode.
 """
 
@@ -27,12 +26,12 @@ from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from ..assets.brands import DISCORD_EMOJI_NAME
-from ..assets.emoji import badge_emoji_name
-from ..models.common import utcnow
+from ..assets.emoji import badge_emoji_name, platform_emoji_name
 from ..models.customization import safe_link, unicode_emoji
 from ..models.presence import PLATFORM_ORDER, Activity, ActivityType, Presence, Status
-from ..models.profile import Badge, BadgeSource
+from ..models.profile import Badge
 from ..models.snapshot import UserSnapshot
+from ..render.markdown import MARKDOWN_LINK
 from ..render.text import clean
 from .connections import connection_emoji_name, connection_label, connection_url
 
@@ -90,16 +89,10 @@ class EmojiSource(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class BuildOptions:
-    max_activities: int = 3
-    spotify: bool = True
     custom_status_len: int = 128
-    badges: bool = True
     alt_text: bool = True
     app_emoji: bool = True
-    footer: bool = True
     detail_len: int = 128
-    action_row_inside: bool = False
-    connections: bool = True
     max_connections: int = 10
     connection_labels: bool = True  # False: icon-only buttons for accounts with a brand emoji
 
@@ -111,7 +104,7 @@ def escape_md(text: str | None, limit: int = 200) -> str:
     """Escape Discord markdown, mentions, timestamps and masked links in untrusted text."""
     if not text:
         return ""
-    text = text.replace("\r", " ").replace("\n", " ")[:limit]
+    text = clean(text, limit)
     text = _MD_SPECIAL.sub(r"\\\1", text)
     return text.replace("@", "@\u200b")
 
@@ -194,31 +187,25 @@ def _identity(snapshot: UserSnapshot) -> list[str]:
     sub = f"@{escape_md(profile.username, 40)}"
     if profile.pronouns:
         sub += f" · {escape_md(profile.pronouns, 40)}"
-    if profile.primary_guild and profile.primary_guild.tag:
+    if profile.primary_guild and profile.primary_guild.enabled and profile.primary_guild.tag:
         sub += f" · {escape_md(profile.primary_guild.tag, 8)}"
-    header = [f"## {escape_md(profile.display_name, 64)}", f"-# {sub}"]
-
-    if profile.sources.get("display_name") == "user":
-        header[0] += " · user-set"
-    return header
+    return [f"## {escape_md(profile.display_name, 64)}", f"-# {sub}"]
 
 
 def _platforms(presence: Presence, emojis: EmojiSource | None, opts: BuildOptions) -> str:
-    status = presence.status
-
-    status_emoji = _emoji(emojis, opts, f"status_{status.value}", STATUS_FALLBACK[status])
-    status_line = f"{status_emoji} **{STATUS_LABELS[status]}**"
     platforms = [p for p in PLATFORM_ORDER if p in presence.platforms]
     platforms += sorted(p for p in presence.platforms if p not in PLATFORM_ORDER)
-    if platforms:
-        parts = []
-        for platform in platforms:
-            pstatus = presence.platforms[platform]
-            label = PLATFORM_LABELS.get(platform, escape_md(platform.title(), 16))
-            icon = _emoji(emojis, opts, f"{platform}_{pstatus.value}", STATUS_FALLBACK[pstatus])
-            parts.append(f"{icon} {label}")
-        status_line += " · " + " ".join(parts)
-    return status_line
+    if not platforms:
+        status = presence.status
+        icon = _emoji(emojis, opts, f"status_{status.value}", STATUS_FALLBACK[status])
+        return f"{icon} **{STATUS_LABELS[status]}**"
+    parts = []
+    for platform in platforms:
+        status = presence.platforms[platform]
+        label = PLATFORM_LABELS.get(platform, escape_md(platform.title(), 16))
+        fallback = f"{STATUS_FALLBACK[status]} {label}"
+        parts.append(_emoji(emojis, opts, platform_emoji_name(platform, status.value), fallback))
+    return " ".join(parts)
 
 
 def _custom_status(presence: Presence, opts: BuildOptions) -> str:
@@ -235,25 +222,18 @@ def _custom_status(presence: Presence, opts: BuildOptions) -> str:
     return ""
 
 
-def _badge_line(badges: list[Badge], emojis: EmojiSource | None, opts: BuildOptions) -> tuple[str, bool]:
-    has_declared_badges = False
-    if badges and opts.badges:
-        names = []
-        for badge in badges:
-            name = _emoji(emojis, opts, badge_emoji_name(badge.id), escape_md(badge.name, 40))
-            if badge.source == BadgeSource.DERIVED:
-                name += " (calculated)"
-            elif badge.source == BadgeSource.USER_DECLARED or not badge.verified:
-                name += "\\*"
-                has_declared_badges = True
-            names.append(name)
-        return "-# " + " · ".join(names), has_declared_badges
-
-    return "", False
+def _badge_icon(badge: Badge, emojis: EmojiSource | None) -> str:
+    if emojis is None:
+        return ""
+    lookup = getattr(emojis, "badge", None)
+    if lookup:
+        return lookup(badge.id, badge.icon_hash, badge.tier)
+    # Minimal markdown-only providers can't disambiguate artwork or tiers.
+    return "" if badge.icon_hash or badge.tier else emojis.markdown(badge_emoji_name(badge.id))
 
 
 def _spotify(presence: Presence, opts: BuildOptions) -> dict[str, Any] | None:
-    if presence.spotify and opts.spotify:
+    if presence.spotify:
         sp = presence.spotify
         song = escape_md(sp.song, 100)
         lines = [
@@ -324,75 +304,6 @@ def _button_rows(buttons: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{"type": ACTION_ROW, "components": buttons[i : i + 5]} for i in range(0, len(buttons), 5)]
 
 
-def build_container(
-    snapshot: UserSnapshot,
-    *,
-    profile_url: str,
-    emojis: EmojiSource | None = None,
-    now: datetime | None = None,
-    opts: BuildOptions = BuildOptions(),
-) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Return ``(container, action_row)``."""
-    now = now or utcnow()
-    profile, presence = snapshot.profile, snapshot.presence
-    header = [*_identity(snapshot), _platforms(presence, emojis, opts)]
-    if custom := _custom_status(presence, opts):
-        header.append(custom)
-    line, has_declared_badges = _badge_line(profile.badges[:6], emojis, opts)
-    if line:
-        header.append(line)
-    avatar_url = profile.avatar.static_url or profile.avatar.url
-    body: list[dict[str, Any]] = [
-        _section(header, _thumbnail(avatar_url, f"Avatar of {profile.display_name}", opts))
-    ]
-
-    blocks: list[dict[str, Any]] = []
-    if spotify := _spotify(presence, opts):
-        blocks.append(spotify)
-    for activity in presence.rich_activities()[: max(0, opts.max_activities)]:
-        blocks.append(_activity_section(activity, opts))
-    if blocks:
-        body.append({"type": SEPARATOR, "divider": True, "spacing": 1})
-        body.extend(blocks)
-
-    buttons: list[dict[str, Any]] = [
-        {"type": BUTTON, "style": BUTTON_LINK, "label": "View profile", "url": profile_url}
-    ]
-    if presence.spotify and opts.spotify and presence.spotify.track_url:
-        buttons.append(
-            {
-                "type": BUTTON,
-                "style": BUTTON_LINK,
-                "label": "Open in Spotify",
-                "url": presence.spotify.track_url,
-            }
-        )
-    action_row = {"type": ACTION_ROW, "components": buttons}
-
-    if opts.action_row_inside:
-        body.append(action_row)
-    if opts.connections and profile.connected_accounts:
-        line, connection_buttons = _connection_parts(profile.connected_accounts, emojis, opts)
-        if line or connection_buttons:
-            body.append({"type": SEPARATOR, "divider": True, "spacing": 1})
-            if line:
-                body.append(_text(line))
-            body.extend(_button_rows(connection_buttons))
-    if opts.footer:
-        footer = f"-# Statuscord · snapshot {_ts(int(now.timestamp() * 1000))}"
-        if has_declared_badges:
-            footer += " · \\* self-declared"
-        body.append(_text(footer))
-
-    container: dict[str, Any] = {"type": CONTAINER, "components": body}
-    if profile.accent_color is not None:
-        container["accent_color"] = int(profile.accent_color) & 0xFFFFFF
-    return container, action_row
-
-
-# --------------------------------------------------------------------------- bot messages
-
-
 def build_presence_components(
     snapshot: UserSnapshot,
     *,
@@ -400,15 +311,9 @@ def build_presence_components(
     emojis: EmojiSource | None = None,
     now: datetime | None = None,
 ) -> list[dict[str, Any]]:
-    opts = BuildOptions(connection_labels=not snapshot.embed_layout.connection_icons_only)
-    for attempt in _degrade(opts):
-        container, row = build_container(
-            snapshot, profile_url=profile_url, emojis=emojis, now=now, opts=attempt
-        )
-        components = [container, row]
-        if count_components(components) <= MAX_COMPONENTS and text_length(components) <= MAX_TEXT_TOTAL:
-            return components
-    return components
+    """Use the same visible modules and ordering as link previews, without the crawler byte cap."""
+    payload = _pack(snapshot, emojis, app_emoji=True, max_bytes=None)
+    return [payload["component"]] if payload else [_text(f"<{profile_url}>")]
 
 
 def message_payload(components: list[dict[str, Any]], *, ephemeral: bool = False) -> dict[str, Any]:
@@ -417,41 +322,6 @@ def message_payload(components: list[dict[str, Any]], *, ephemeral: bool = False
 
 
 # --------------------------------------------------------------------------- component embeds
-
-
-def _degrade(base: BuildOptions):  # type: ignore[no-untyped-def]
-    """Progressively smaller layouts, in the order recommended by the research report."""
-    yield base
-    yield replace(base, custom_status_len=60)
-    yield replace(base, custom_status_len=60, alt_text=False)
-    yield replace(base, custom_status_len=60, alt_text=False, max_activities=2, detail_len=64)
-    yield replace(base, custom_status_len=40, alt_text=False, max_activities=1, detail_len=48)
-    yield replace(
-        base, custom_status_len=40, alt_text=False, max_activities=1, detail_len=48, max_connections=5
-    )
-    yield replace(
-        base, custom_status_len=40, alt_text=False, max_activities=0, badges=False, connections=False
-    )
-    yield replace(
-        base,
-        custom_status_len=0,
-        alt_text=False,
-        max_activities=0,
-        badges=False,
-        app_emoji=False,
-        connections=False,
-    )
-    yield replace(
-        base,
-        custom_status_len=0,
-        alt_text=False,
-        max_activities=0,
-        badges=False,
-        app_emoji=False,
-        spotify=False,
-        footer=False,
-        connections=False,
-    )
 
 
 def encode_inline(payload: dict[str, Any]) -> str:
@@ -480,9 +350,28 @@ def activity_options(presence: Presence) -> list[tuple[str, str, Activity | None
 
 
 def _markdown(text: str) -> str:
-    """Keep emphasis, headings and inline code; neutralize mentions, custom tags and masked links."""
-    text = clean(text, 1000, multiline=True).replace("\\", "\\\\")
-    return re.sub(r"([\[\]<>])", r"\\\1", text).replace("@", "@\u200b")
+    """Preserve original lines, emphasis, spoilers, code and quotes, never mentions or custom tags."""
+
+    def neutralize(value: str) -> str:
+        value = re.sub(r"([\[\]\\])", r"\\\1", value).replace("<", "<\u200b")
+        return re.sub(r"@(?=everyone|here|[!&]?\d)", "@\u200b", value, flags=re.IGNORECASE)
+
+    text = clean(text, 1000, multiline=True)
+    parts = []
+    offset = 0
+    # Validate destinations before neutralising tags so a link to e.g. /@name stays intact.
+    for match in MARKDOWN_LINK.finditer(text):
+        parts.append(neutralize(text[offset : match.start()]))
+        label = neutralize(match["label"] or "")
+        try:
+            url = safe_link(match["target"] or match["autolink"])
+        except ValueError:
+            parts.append(label)
+        else:
+            parts.append(f"[{label}]({url})" if label else f"<{url}>")
+        offset = match.end()
+    parts.append(neutralize(text[offset:]))
+    return "".join(parts)
 
 
 def _embed_modules(
@@ -501,26 +390,24 @@ def _embed_modules(
     avatar = _thumbnail(p.avatar.static_url or p.avatar.url, None, opts) if layout.avatar else None
     result["identity"] = [[_section(lines, avatar)], [_section(lines, None)], [_text(lines[1])]]
     if snapshot.presence_known or presence.platforms:
-        timestamp = presence.updated_at or snapshot.generated_at
-        stamp = _ts(int(timestamp.timestamp() * 1000))
-        result["platforms"] = [
-            [_text(_platforms(presence, emojis, opts) + f" · snapshot {stamp}")],
-            [_text(STATUS_LABELS[presence.status])],
-        ]
+        result["platforms"] = [[_text(_platforms(presence, emojis, opts))]]
 
-    by_id = {item.id: item for item in p.badges}
-    selected = p.badges if layout.badges is None else [by_id[k] for k in layout.badges if k in by_id]
-    badges = selected[: layout.max_badges]
-    if badges:
-        result["badges"] = []
-        for stop in range(len(badges), 0, -1):
-            line, declared = _badge_line(badges[:stop], emojis, opts)
-            if declared:
-                line += " · \\* self-declared"
-            result["badges"].append([_text(line)])
+    if opts.app_emoji and layout.max_badges:
+        by_id = {item.id: item for item in p.badges}
+        selected = p.badges if layout.badges is None else [by_id[k] for k in layout.badges if k in by_id]
+        icons = [icon for badge in selected if (icon := _badge_icon(badge, emojis))][: layout.max_badges]
+        if icons:
+            result["badges"] = [[_text(" ".join(icons[:n]))] for n in range(len(icons), 0, -1)]
 
     if p.bio:
-        result["bio"] = [[_text(escape_md(p.bio, n))] for n in (400, 120, 40)]
+        # Don't truncate mid-spoiler or mid-link, which can expose text or change the destination.
+        bio = _markdown(p.bio)
+        if bio.strip():
+            result["bio"] = [[_text(bio)]]
+            if not any(token in bio for token in ("||", "https://", "```")):
+                result["bio"].extend(
+                    [_text(clean(bio, n, multiline=True))] for n in (120, 40) if len(bio) > n
+                )
     if custom := _custom_status(presence, opts):
         result["custom_status"] = [
             [_text(custom)],
@@ -548,11 +435,12 @@ def _embed_modules(
     discord_button: dict[str, Any] = {
         "type": BUTTON,
         "style": BUTTON_LINK,
-        "label": "Discord",
         "url": f"https://discord.com/users/{snapshot.user_id}",
     }
     if opts.app_emoji:
         discord_button["emoji"] = _discord_emoji(emojis)
+    else:
+        discord_button["emoji"] = {"name": "\U0001f517"}
     buttons: list[dict[str, Any]] = [discord_button]
     for link in [*layout.links, *(p.links if layout.profile_links else [])]:
         if len(buttons) >= 5:
@@ -604,6 +492,23 @@ def build_component_embed(
 
     profile_url and now are retained for existing callers. The default link now opens Discord.
     """
+    return _pack(
+        snapshot,
+        emojis,
+        app_emoji=app_emoji,
+        max_bytes=min(max_bytes, EMBED_MAX_BYTES),
+        diagnostics=diagnostics,
+    )
+
+
+def _pack(
+    snapshot: UserSnapshot,
+    emojis: EmojiSource | None,
+    *,
+    app_emoji: bool,
+    max_bytes: int | None,
+    diagnostics: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
     layout = snapshot.embed_layout
     variants = _embed_modules(snapshot, emojis, BuildOptions(app_emoji=app_emoji))
     order = layout.modules
@@ -623,7 +528,7 @@ def build_component_embed(
             if color is not None:
                 root["accent_color"] = color & 0xFFFFFF
             trial = {"component": root}
-            if len(encode_inline(trial).encode()) > max_bytes or validate_component_embed(trial):
+            if _validate(trial, max_bytes):
                 continue
             payload = trial
             if index:
@@ -648,6 +553,10 @@ def build_component_embed(
 
 def validate_component_embed(payload: dict[str, Any]) -> list[str]:
     """Validate the supported subset of the official link-preview grammar, not message payloads."""
+    return _validate(payload, EMBED_MAX_BYTES)
+
+
+def _validate(payload: dict[str, Any], max_bytes: int | None) -> list[str]:
     errors: list[str] = []
     if not isinstance(payload, dict) or set(payload) != {"component"}:
         return ["root must contain exactly one key: component"]
@@ -655,8 +564,8 @@ def validate_component_embed(payload: dict[str, Any]) -> list[str]:
     if not isinstance(root, dict) or root.get("type") != CONTAINER:
         return ["root component must be a Container (17)"]
     try:
-        if len(encode_inline(payload).encode()) > EMBED_MAX_BYTES:
-            errors.append("payload exceeds 3000 bytes")
+        if max_bytes is not None and len(encode_inline(payload).encode()) > max_bytes:
+            errors.append(f"payload exceeds {max_bytes} bytes")
     except (ValueError, TypeError, RecursionError):
         return ["invalid JSON"]
     gallery_items = count = characters = 0

@@ -15,6 +15,7 @@ services:
     env_file: .env
     environment:
       STATUSCORD_ROLE: all
+      STATUSCORD_DATA_DIR: /data
     volumes:
       - ./data:/data
     ports:
@@ -44,6 +45,7 @@ services:
     env_file: .env
     environment:
       STATUSCORD_ROLE: api
+      STATUSCORD_DATA_DIR: /data
       STATUSCORD_REDIS_URL: redis://valkey:6379/0
     volumes:
       - ./data:/data
@@ -58,6 +60,7 @@ services:
     env_file: .env
     environment:
       STATUSCORD_ROLE: collector
+      STATUSCORD_DATA_DIR: /data
       STATUSCORD_REDIS_URL: redis://valkey:6379/0
     volumes:
       - ./data:/data

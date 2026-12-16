@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from ..discord.normalize import sanitize_user
 from ..discord.rest import DiscordHTTPError
+from ..presence.bus import Event, EventType
 from ..runtime import Runtime
 from ..security.signing import sign, unsign
 from .deps import SESSION_COOKIE, ApiError, RateLimit, SessionUser, get_runtime, require_csrf
@@ -124,7 +125,10 @@ async def callback(
         await rt.rest.revoke_token(access_token)  # never keep OAuth tokens
 
     premium_type = me.get("premium_type") if isinstance(me.get("premium_type"), int) else None
-    await rt.repo.upsert_login(user_id, sanitize_user(me), premium_type)
+    record = await rt.repo.upsert_login(user_id, sanitize_user(me), premium_type)
+    if record.public:
+        # Reconcile refreshed public flags and subscription artwork for existing publishers only.
+        await rt.bus.publish(Event(EventType.PROFILE, user_id))
 
     session_token, _csrf = await rt.repo.create_session(
         user_id, timedelta(days=rt.settings.session_max_age_days)

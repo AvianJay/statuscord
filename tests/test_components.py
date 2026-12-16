@@ -34,16 +34,14 @@ def test_components_structure(client: TestClient, runtime: Runtime) -> None:
     snap = _snapshot(client, runtime)
     components = build_presence_components(snap, profile_url="https://statuscord.com/@phin")
     assert components[0]["type"] == CONTAINER
-    assert components[1]["components"][0] == {
-        "type": 2,
-        "style": 5,
-        "label": "View profile",
-        "url": "https://statuscord.com/@phin",
-    }
+    button = next(c for c in components[0]["components"] if c["type"] == 1)["components"][0]
+    assert button["url"] == f"https://discord.com/users/{USER_ID}"
+    assert "label" not in button and button["emoji"]["name"] == "brand_discord"
     assert count_components(components) <= MAX_COMPONENTS and text_length(components) <= MAX_TEXT_TOTAL
     text = json.dumps(components, ensure_ascii=False)
     assert "Phineas" in text and "Listening to Spotify" in text and "Visual Studio Code" in text
-    assert "<t:" in text  # relative timestamps keep the snapshot readable later
+    assert "<t:" in text  # Activity timestamps are independent of the removed snapshot footer.
+    assert "snapshot" not in text and "self-declared" not in text
     payload = message_payload(components)
     assert payload["flags"] & IS_COMPONENTS_V2 and payload["allowed_mentions"] == {"parse": []}
 
@@ -54,8 +52,8 @@ def test_platform_emojis_and_fallbacks(client: TestClient, runtime: Runtime) -> 
     text = json.dumps(
         build_presence_components(snap, profile_url="https://x.test/u", emojis=emojis), ensure_ascii=False
     )
-    assert "<:desktop_online:111111111111111111> Desktop" in text
-    assert "<:status_online:222222222222222222>" in text
+    assert "<:desktop_online:111111111111111111>" in text
+    assert "<:status_online:" not in text  # do not duplicate the registered per-platform status
     # mobile has its own (idle) state and no registered emoji -> unicode fallback for *idle*
     assert "🌙 Mobile" in text
 
@@ -120,7 +118,10 @@ def test_component_embed_is_valid_and_small(client: TestClient, runtime: Runtime
             yield from components(child)
 
     assert all("id" not in c for c in components(payload["component"]))  # component ids are never emitted
-    discord = next(c for c in components(payload["component"]) if c.get("label") == "Discord")
+    discord = next(
+        c for c in components(payload["component"]) if c.get("url") == f"https://discord.com/users/{USER_ID}"
+    )
+    assert "label" not in discord
     assert discord["emoji"] == {"id": "1582700814500102294", "name": "brand_discord", "animated": False}
     assert "<:mobile_idle:333333333333333333>" in text  # mobile keeps its own (idle) state
     # the action row lives inside the single container

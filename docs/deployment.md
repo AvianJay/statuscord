@@ -10,11 +10,13 @@
 4. Create a "home" server, invite the bot (scopes `bot applications.commands`; permissions: View Channels and,
    if you enable auto-join, Create Instant Invite). Put the server ID in `STATUSCORD_DISCORD_HOME_GUILD_IDS`.
 5. Register slash commands: `statuscord discord sync-commands` (see `statuscord --help`).
-6. Application Emojis for per-platform indicators: `statuscord assets emoji sync` (dry run) then `--apply`, or
-   import IDs of emojis you uploaded by hand with `statuscord assets emoji import`. On a fresh deployment of an
-   application that already has its emojis, rebuild the registry by name instead (read-only on Discord, never
-   uploads): `statuscord assets emoji restore --apply`
-   (Docker: `docker compose run --rm statuscord statuscord assets emoji restore --apply`).
+6. Run one collector per application. At startup it restores the registry from the existing app,
+   keeping manual mappings and dropping deleted synced IDs. Standard Compose mounts `./data` at
+   `/data` for both collector and API. Keep the registry there and writable by the container user.
+   The API reloads it on changes. Set `STATUSCORD_EMOJI_AUTO_SYNC=false` for restore-only mode;
+   otherwise the collector also syncs missing platform/status and visible profile badge artwork.
+   To restore manually, run `docker compose run --rm statuscord statuscord assets emoji restore --apply`.
+   See [emoji commands](assets-cli.md#badge-emoji) for manual overrides.
 
 Never commit tokens. `.env`, `rawcurlfetch.txt`, HAR files and `data/` are git-ignored.
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -37,6 +38,7 @@ from ..assets.emoji import (
 )
 from ..config import Settings
 from ..discord.rest import DiscordHTTPError, DiscordRest
+from ..security.fetch import FetchError, SafeImageFetcher
 from .common import (
     CliError,
     check_registry_application,
@@ -49,7 +51,15 @@ from .common import (
     out,
     registry_path,
 )
-from .raster import EMOJI_SIZE, MAX_EMOJI_BYTES, RenderedEmoji, png_data_uri, png_dimensions, render_emoji_png
+from .raster import (
+    EMOJI_SIZE,
+    MAX_EMOJI_BYTES,
+    RenderedEmoji,
+    png_data_uri,
+    png_dimensions,
+    rasterize,
+    render_emoji_png,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +81,11 @@ def parse_app_emojis(items: list[dict[str, Any]]) -> list[AppEmoji]:
 
 
 async def fetch_app_emojis(rest: DiscordRest) -> list[AppEmoji]:
-    return parse_app_emojis(await rest.list_application_emojis())
+    items = await rest.list_application_emojis()
+    parsed = parse_app_emojis(items)
+    if len(parsed) != len(items):
+        raise CliError("incomplete application emoji inventory")
+    return parsed
 
 
 def _index(app_emojis: list[AppEmoji]) -> tuple[dict[str, list[AppEmoji]], dict[str, AppEmoji]]:
@@ -186,7 +200,12 @@ def cmd_list(
     app_id = rest.application_id
     if registry.application_id and registry.application_id != app_id:
         err(f"warning: registry {path} belongs to application {registry.application_id}, not {app_id}")
-    result = compare(app_emojis, registry, known_emoji_names())
+    badges = sorted(
+        n
+        for n in set(registry.names()).union(e.name for e in app_emojis)
+        if n.startswith("badge_") and is_valid_emoji_name(n)
+    )
+    result = compare(app_emojis, registry, [*known_emoji_names(), *badges])
 
     out(
         f"Application {app_id}: {len(app_emojis)} emoji(s) on Discord; "
@@ -318,13 +337,47 @@ def _parse_names(value: str | None) -> list[str]:
     return [n for n in expected if n in names]
 
 
+def badge_url(icon: str) -> str:
+    """Construct a fixed CDN path. Never accept an imported URL or an arbitrary content asset."""
+    if re.fullmatch(r"(?:a_)?[0-9a-f]{32}", icon):
+        return f"https://cdn.discordapp.com/badge-icons/{icon}.png"
+    from ..assets.badges import BadgeCatalog
+
+    if re.fullmatch(r"[0-9a-f]{64}", icon) and any(
+        d.icon_hash == icon for d in BadgeCatalog.default().declarable.values()
+    ):
+        return f"https://cdn.discordapp.com/assets/content/{icon}.png"
+    raise CliError("expected a Discord badge icon hash or known tier artwork hash")
+
+
+async def render_badge(fetcher: SafeImageFetcher, icon: str) -> RenderedEmoji:
+    image = await fetcher.fetch(badge_url(icon))
+    width, height = png_dimensions(image.content)
+    if not (0 < width <= 1024 and 0 < height <= 1024):
+        raise ValueError("invalid badge dimensions")
+    # Only a validated PNG data URI is embedded, never user-supplied markup or a remote href.
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+        f'width="128" height="128"><image width="128" height="128" xlink:href="{image.data_uri()}"/></svg>'
+    )
+    png = rasterize(svg, EMOJI_SIZE)
+    if png_dimensions(png) != (EMOJI_SIZE, EMOJI_SIZE) or len(png) >= MAX_EMOJI_BYTES:
+        raise ValueError("invalid badge PNG")
+    return RenderedEmoji(EmojiSpec(badge_emoji_name("", icon), "badge", ""), png)
+
+
 def cmd_sync(
     args: argparse.Namespace, settings: Settings, transport: httpx.AsyncBaseTransport | None = None, **_: Any
 ) -> int:
     brands = getattr(args, "brands", False)
+    hashes = list(dict.fromkeys(h.lower() for h in args.badge_hash or []))
+    for icon in hashes:
+        badge_url(icon)
+    if hashes and (args.badge or args.names or brands):
+        raise CliError("use --badge-hash separately")
     if brands and (args.names or args.badge):
         raise CliError("use --brands separately from --names and --badge")
-    names = [] if args.badge or brands else _parse_names(args.names)
+    names = [] if args.badge or brands or hashes else _parse_names(args.names)
     if args.badge and not args.confirm_rights:
         raise CliError("badge artwork must be yours or licensed for redistribution: use --confirm-rights")
     if args.badge and args.names:
@@ -347,7 +400,7 @@ def cmd_sync(
         ident, _, file_path = arg.partition("=")
         if not ident or not file_path or not Path(file_path).is_file():
             raise CliError("--badge expects ID=local.png")
-        name = badge_emoji_name(ident)
+        name = _badge_key(ident)
         if any(item.spec.name == name for item in rendered):
             raise CliError("duplicate badge")
         try:
@@ -361,16 +414,30 @@ def cmd_sync(
 
     rest = make_rest(settings, transport)
     try:
-        return asyncio.run(_sync(rest, registry, rendered, apply=args.apply))
+        return asyncio.run(_sync(rest, registry, rendered, apply=args.apply, hashes=hashes))
     except (DiscordHTTPError, httpx.HTTPError) as exc:
         raise _api_error(exc) from exc
 
 
 async def _sync(
-    rest: DiscordRest, registry: EmojiRegistry, rendered: list[RenderedEmoji], *, apply: bool
+    rest: DiscordRest,
+    registry: EmojiRegistry,
+    rendered: list[RenderedEmoji],
+    *,
+    apply: bool,
+    hashes: list[str],
 ) -> int:
     try:
         app_emojis = await fetch_app_emojis(rest)
+        if hashes:
+            fetcher = SafeImageFetcher(frozenset({"cdn.discordapp.com"}), max_bytes=MAX_EMOJI_BYTES)
+            try:
+                for icon in hashes:
+                    rendered.append(await render_badge(fetcher, icon))
+            except (FetchError, ValueError, httpx.HTTPError) as exc:
+                raise CliError(f"could not load Discord badge {icon}") from exc
+            finally:
+                await fetcher.close()
         plan = plan_sync(rendered, app_emojis, registry)
         _print_plan(rest.application_id or "", registry, app_emojis, plan)
         if not apply:
@@ -406,6 +473,28 @@ def _print_plan(
     out("Plan: " + ", ".join(f"{counts[a]} {a}" for a in actions if counts[a]))
 
 
+async def upload_emoji(rest: DiscordRest, registry: EmojiRegistry, rendered: RenderedEmoji) -> str:
+    """One planned upload; persist immediately so a retry can resume after any failure."""
+    name = rendered.spec.name
+    created = await rest.create_application_emoji(name, png_data_uri(rendered.png))
+    new_id = created.get("id") if isinstance(created, dict) else None
+    if not is_snowflake(new_id):
+        raise CliError("unexpected response from Discord (no emoji id)")
+    registry.reload_if_changed()
+    check_registry_application(registry, rest.application_id)
+    ensure_writable_registry(registry)
+    registry.application_id = rest.application_id
+    registry.set(
+        name,
+        str(new_id),
+        animated=bool(created.get("animated", False)),
+        source="synced",
+        sha256=rendered.sha256,
+    )
+    registry.save()
+    return str(new_id)
+
+
 async def _apply(rest: DiscordRest, registry: EmojiRegistry, plan: list[PlanItem]) -> int:
     if registry.application_id is None:
         registry.application_id = rest.application_id
@@ -426,22 +515,10 @@ async def _apply(rest: DiscordRest, registry: EmojiRegistry, plan: list[PlanItem
     out("")
     for p in uploads:
         try:
-            created = await rest.create_application_emoji(p.name, png_data_uri(p.rendered.png))
-        except (DiscordHTTPError, httpx.HTTPError) as exc:
+            new_id = await upload_emoji(rest, registry, p.rendered)
+        except (CliError, DiscordHTTPError, httpx.HTTPError) as exc:
             failure = f"upload of {p.name} failed: {exc}"
             break
-        new_id = created.get("id") if isinstance(created, dict) else None
-        if not is_snowflake(new_id):
-            failure = f"upload of {p.name}: unexpected response from Discord (no emoji id)"
-            break
-        registry.set(
-            p.name,
-            str(new_id),
-            animated=bool(created.get("animated", False)),
-            source="synced",
-            sha256=p.rendered.sha256,
-        )
-        registry.save()
         uploaded += 1
         out(f"  uploaded {p.name:<20} -> {new_id}")
 
@@ -489,6 +566,22 @@ def plan_restore(
     return items, ignored
 
 
+def apply_restore(
+    registry: EmojiRegistry, app_id: str, app_emojis: list[AppEmoji], items: list[RestoreItem]
+) -> None:
+    check_registry_application(registry, app_id)
+    ensure_writable_registry(registry)
+    dirty = registry.application_id is None
+    registry.application_id = app_id
+    dirty |= registry.discard_synced({e.id for e in app_emojis})
+    for item in items:
+        if item.action in ("record", "update"):
+            registry.set(item.name, item.app.id, animated=item.app.animated, source="synced")
+            dirty = True
+    if dirty:
+        registry.save()
+
+
 def cmd_restore(
     args: argparse.Namespace, settings: Settings, transport: httpx.AsyncBaseTransport | None = None, **_: Any
 ) -> int:
@@ -512,12 +605,16 @@ def cmd_restore(
         raise _api_error(exc) from exc
 
     items, ignored = plan_restore(app_emojis, registry)
+    live_ids = {e.id for e in app_emojis}
+    stale = [e.name for e in registry if e.source == "synced" and e.id not in live_ids]
     out(
         f"Emoji registry restore for application {rest.application_id} ({len(app_emojis)} emoji(s) on "
         f"Discord; registry {registry.path})"
     )
     for item in items:
         out(f"  {item.action:<7} {item.name:<20} {item.app.id}")
+    if stale:
+        out("  Drop deleted synced IDs from the registry: " + ", ".join(stale))
     notes = [(item.name, note) for item in items for note in item.notes]
     if notes:
         out("")
@@ -538,12 +635,8 @@ def cmd_restore(
         out("Dry run: the registry was not changed. Re-run with --apply to write it. Nothing is uploaded.")
         return 0
 
-    if registry.application_id is None:
-        registry.application_id = rest.application_id
     changed = [item for item in items if item.action in ("record", "update")]
-    for item in changed:
-        registry.set(item.name, item.app.id, animated=item.app.animated, source="synced")
-    registry.save()
+    apply_restore(registry, app_id, app_emojis, items)
     out("")
     out(f"Registry saved: {registry.path} ({len(registry)} entries; {len(changed)} recorded or updated)")
     return 0
@@ -602,9 +695,17 @@ def parse_import_file(path: Path) -> list[tuple[str, Any, bool]]:
     return items
 
 
+def _badge_key(ident: str) -> str:
+    if ident.startswith("@"):
+        icon = ident[1:].lower()
+        badge_url(icon)
+        return badge_emoji_name("", icon)
+    return badge_emoji_name(ident)
+
+
 def cmd_import(args: argparse.Namespace, settings: Settings, **_: Any) -> int:
     if args.badge:
-        items = [(badge_emoji_name(k), value, anim) for k, value, anim in map(parse_set_option, args.badge)]
+        items = [(_badge_key(k), value, anim) for k, value, anim in map(parse_set_option, args.badge)]
     elif args.file:
         items = parse_import_file(Path(args.file))
     else:
@@ -670,6 +771,7 @@ def add_emoji_parser(sub: Any) -> None:
     p.add_argument("--names", metavar="A,B", help="only these canonical names (comma separated)")
     p.add_argument("--registry", metavar="PATH", help="registry file (default: settings emoji registry path)")
     p.add_argument("--badge", action="append", metavar="ID=PNG", help="sync your own licensed badge PNG")
+    p.add_argument("--badge-hash", action="append", metavar="HASH", help="approve a Discord badge CDN icon")
     p.add_argument("--confirm-rights", action="store_true", help="confirm redistribution rights")
     p.add_argument(
         "--brands",

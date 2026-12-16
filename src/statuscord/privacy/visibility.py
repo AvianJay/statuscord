@@ -135,6 +135,18 @@ def filter_profile(profile: Profile, vis: Visibility) -> Profile:
     if not vis.links:
         update["links"] = []
         update["connected_accounts"] = []
+        if vis.badges:
+            update["badges"] = [
+                badge.model_copy(
+                    update={
+                        "link": None,
+                        "reported": badge.reported.model_copy(update={"link": None})
+                        if badge.reported
+                        else None,
+                    }
+                )
+                for badge in profile.badges
+            ]
     # Conservative group gate: unknown cosmetic kinds cannot bypass a hidden decoration.
     if not (vis.avatar_decoration and vis.nameplate):
         update["cosmetics"] = []

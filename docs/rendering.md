@@ -74,9 +74,12 @@ When PNG is disabled the Open Graph image is the avatar. Discord previews are **
 ## Component link layout
 
 The default Container uses the profile accent, banner gallery, identity Section with avatar Thumbnail,
-per-device status, up to six badges, bio, custom status, up to three activities including Spotify, and
-a Discord link plus optional custom buttons. Missing or disabled sections are skipped. The builder
-shares identity, activity, badge, platform and emoji helpers with the existing bot renderer.
+separate device and badge emoji rows, multiline bio, custom status, up to three activities including
+Spotify, an icon-only Discord profile link, optional custom buttons and connected accounts. The default
+badge limit is six registered icons; missing artwork doesn't consume a slot. Bio and custom Markdown
+preserve spoilers and HTTPS links while neutralizing mentions and untrusted tags. `/presence` uses
+the same visible modules and order, without the link crawler's byte cap. Nameplates remain profile
+metadata and are not used as card headers.
 
 [Discord's Component Embed specification](https://docs.discord.com/developers/link-previews/component-embeds)
 sets a **3,000-byte** cap (including escaping), **40 components** including the root and accessories,

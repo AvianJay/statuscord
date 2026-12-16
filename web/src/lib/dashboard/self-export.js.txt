@@ -1,144 +1,425 @@
-// Statuscord • optional one-shot Discord Web self export, version 1.
-// Review before running. No external scripts, uploads, account changes or saved state.
+// Statuscord v2 | Run once in Discord Web, after opening your own profile and Badge Directory.
+// Optional: change either flag below to true. No uploads, account changes or stored state.
 (async () => {
   "use strict";
+  const includeCatalog = false; // Also request badge-directory metadata (not badge images).
+  const inspectAssets = false;  // Measure up to 32 equipped assets from Discord's CDN.
   const expected = "__STATUSCORD_USER_ID__";
-  if (location.origin !== "https://discord.com" || !/^[0-9]{15,21}$/.test(expected))
+  if (location.origin !== "https://discord.com" || !/^\d{15,21}$/.test(expected))
     throw Error("Use your own dashboard snippet in Discord Web.");
-
-  // Only named APIs already exposed by the client. No module discovery or injection.
-  const client = globalThis.Vencord?.Webpack?.Common;
-  const user = client?.UserStore?.getCurrentUser?.();
-  const isSelf = () => client?.UserStore?.getCurrentUser?.()?.id === expected;
-  const check = () => { if (!isSelf()) throw Error("Discord account changed or does not match."); };
-  const read = async url => {
-    check();
-    try {
-      const reply = await client.RestAPI?.get?.({ url, retries: 0 });
-      return reply?.body;
-    } catch { return undefined; }
-    finally { check(); }
-  };
-  const output = { version: 1, user_id: expected };
-  const text = (s, n = 128) => typeof s === "string" && s.trim() &&
-    [...s].length <= n && !/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(s)
-    ? s.trim() : undefined;
-  const key = s => typeof s === "string" && /^[a-z0-9][a-z0-9_.:-]{0,95}$/i.test(s) ? s : undefined;
+  const devtoolsCopy = typeof copy === "function" ? copy : undefined;
+  const maybe = fn => { try { return fn(); } catch { return undefined; } };
+  const list = v => Array.isArray(v) ? v : [];
+  const compact = obj => Object.fromEntries(Object.entries(obj).filter(([, v]) => v != null));
+  const optional = obj => Object.keys(compact(obj)).length ? compact(obj) : undefined;
   const number = n => Number.isFinite(n) && n >= 0 && n <= Number.MAX_SAFE_INTEGER ? n : undefined;
-  const date = v => v instanceof Date && Number.isFinite(v.valueOf()) ? v.toISOString()
-    : typeof v === "string" && /^\d{4}-\d\d-\d\d(T[\d:.+Z-]+)?$/.test(v) && Number.isFinite(Date.parse(v)) ? v : undefined;
-  const summary = (p, start) => ({
-    since: date(start ?? p?.since),
-    tier: number(p?.tier ?? p?.level) ?? text(p?.tier ?? p?.level),
-    unlocked_at: date(p?.unlocked_at ?? p?.unlockedAt ?? p?.achieved_at),
-    next_unlocked_at: date(p?.next_unlocked_at ?? p?.nextUnlockedAt),
-    progress: number(p?.progress ?? p?.value),
-    target: number(p?.target ?? p?.threshold)
+  const dimension = n => Number.isInteger(n) && n <= 65535 ? number(n) : undefined;
+  const color = n => Number.isInteger(n) && n <= 0xffffff ? number(n) : undefined;
+  const text = (v, max = 128) => typeof v === "string" && v.trim() && [...v].length <= max &&
+    !/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud800-\udfff]/u.test(v) ? v : undefined;
+  const key = v => Number.isSafeInteger(v) && v >= 0 ? String(v) :
+    typeof v === "string" && /^[a-z0-9][a-z0-9_.:-]{0,95}$/i.test(v) ? v : undefined;
+  const hash = v => typeof v === "string" && /^(a_)?[a-f0-9]{32}$/i.test(v) ? v : undefined;
+  const date = v => v instanceof Date && Number.isFinite(v.valueOf()) ? v.toISOString() :
+    typeof v === "string" && v.length <= 40 && /^\d{4}-\d\d-\d\d(T[\d:.+Z-]+)?$/.test(v) && Number.isFinite(Date.parse(v)) ? v : undefined;
+  const path = v => typeof v === "string" && /^[a-z0-9_][a-z0-9_.\/-]{0,255}$/i.test(v) && !/\.\.|\/\//.test(v) ? v : undefined;
+  const cdn = "https://cdn.discordapp.com";
+  const assetURL = v => text(v, 512) && /^https:\/\/cdn\.discordapp\.com\/(?:(?:embed\/)?avatars|banners|clan-badges|guild-tag-badges|avatar-decoration-presets|badge-icons|assets\/(?:collectibles|content|profile_effects)|media\/v1\/collectibles-shop)\/[a-z0-9_.\/-]+(?:\?(?:size=\d{1,4}|passthrough=true|passthrough=false))?$/i.test(v) &&
+    v.startsWith(cdn + "/") && !/\.\.|\/\//.test(v.slice(cdn.length)) ? v : undefined;
+  const link = v => maybe(() => {
+    if (!text(v, 512) || /[\s"'<>\\`]/.test(v)) return;
+    const url = new URL(v);
+    if (url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash && url.href.length <= 512) return url.href;
   });
-  const badges = new Map();
-  const addBadges = rows => {
-    if (!Array.isArray(rows)) return;
-    for (const item of rows) {
-      const b = item?.badge ?? item;
-      if (!b || [item, b].some(row =>
-        row.earned === false || row.unlocked === false || row.owned === false ||
-        (row.user_id != null && row.user_id !== expected) ||
-        (row.userId != null && row.userId !== expected))) continue;
-      const id = key(b.id ?? item.badge_id ?? item.badgeId);
-      if (!id) continue;
-      const icon = b.icon ?? b.icon_hash ?? b.iconHash;
-      const badge = {
-        id, name: text(b.name), description: text(b.description, 512),
-        icon: typeof icon === "string" && /^(a_)?[a-f0-9]{32}$/i.test(icon) ? icon : undefined,
-        category: key(b.category ?? b.type),
-        rarity: number(b.rarity) ?? text(b.rarity),
-        ...summary(item, item.since)
-      };
-      const merged = badges.get(id) ?? {};
-      for (const [k, v] of Object.entries(badge)) if (v !== undefined) merged[k] = v;
-      badges.set(id, merged);
-    }
+  const own = row => [row?.user_id, row?.userId].every(id => id == null || id === expected);
+
+  function stockClient() {
+    const chunks = globalThis.webpackChunkdiscord_app;
+    const found = {};
+    if (!Array.isArray(chunks)) return found;
+    // Ask the running client for already-loaded exports. No new modules, patches or hooks.
+    const targets = ["UserStore", "UserProfileStore", "BadgeDirectoryStore", "CollectiblesCategoryStore", "CollectiblesPurchaseStore"];
+    const probe = [[Symbol()], {}, runtime => {
+      for (const id of Object.keys(runtime.c)) {
+        const factory = runtime.m?.[id];
+        if (typeof factory !== "function") continue;
+        const code = Function.prototype.toString.call(factory);
+        const name = targets.find(k => code.includes(`displayName="${k}"`));
+        const http = !name && code.includes("_errors") && code.includes(".bind(null,\"get\")") && code.includes("retry_after");
+        if (!name && !http) continue;
+        const exports = runtime.c[id]?.exports;
+        for (const key of Object.keys(exports ?? {})) {
+          const entry = maybe(() => exports[key]);
+          if (name && entry?.constructor?.displayName === name) found[name] = entry;
+          if (http && ["get", "post", "put", "patch", "del"].every(method => typeof entry?.[method] === "function"))
+            found.RestAPI = entry;
+        }
+      }
+    }];
+    try { chunks.push(probe); } finally { if (chunks.at(-1) === probe) chunks.pop(); }
+    return found;
+  }
+  const stock = maybe(stockClient);
+  const common = globalThis.Vencord?.Webpack?.Common;
+  const store = name => stock?.[name] ?? common?.[name];
+  const current = () => store("UserStore")?.getCurrentUser?.();
+  const user = current();
+  if (store("UserStore") && !user) throw Error("Wait for Discord Web to finish signing in.");
+  const ownAvatar = 'img[src^="' + cdn + '/avatars/' + expected + '/"]';
+  const panel = () => globalThis.document?.querySelector('section[class*="panels_"] [class*="avatarWrapper_"] ' + ownAvatar);
+  function check() {
+    if (user ? current()?.id !== expected : !panel()) throw Error("Open your own matching Discord Web account and profile.");
+  }
+  async function read(url) {
+    check();
+    try { return (await store("RestAPI")?.get?.({ url, retries: 0 }))?.body; }
+    catch { return undefined; }
+    finally { check(); }
+  }
+  check();
+  const response = user ? await read("/users/" + expected + "/profile") : undefined;
+  const cached = user && maybe(() => store("UserProfileStore")?.getUserProfile(expected));
+  const data = response?.user_profile;
+  if ((response?.user?.id != null && response.user.id !== expected) || ![response, data, cached].every(own))
+    throw Error("Profile account mismatch.");
+  const card = !user && document.querySelector('[class*="user-profile-"] ' + ownAvatar)?.closest('[class*="user-profile-"]');
+  if (!user && !card) throw Error("Open your own profile before exporting.");
+  const fromCard = selector => card ? card.querySelector(selector)?.innerText : undefined;
+  const account = response?.user;
+  const avatar = hash(account?.avatar !== undefined ? account.avatar :
+    user?.avatar ?? card?.querySelector?.(ownAvatar)?.src?.split("/").at(-1)?.split(".")[0]);
+  const banner = hash(data?.banner !== undefined ? data.banner : account?.banner ?? cached?.banner ?? user?.banner);
+  const colors = data?.theme_colors ?? cached?.themeColors;
+  const assets = [];
+  function asset(type, id, variant, value, sku_id, meta) {
+    const url = assetURL(value);
+    if (url && assets.length < 512 && !assets.some(a => a.url === url && a.type === type && a.id === id))
+      assets.push(compact({ type, id: key(id), sku_id, variant: path(variant), url,
+        width: dimension(meta?.width), height: dimension(meta?.height) }));
+    return url;
+  }
+  const portrait = (kind, value) => value && asset(kind, value, "original",
+    `${cdn}/${kind}s/${expected}/${value}.${value.startsWith("a_") ? "gif" : "png"}`);
+  const profile = compact({
+    id: expected, username: text(account?.username ?? user?.username), global_name: text(account?.global_name ?? user?.globalName),
+    avatar, avatar_url: portrait("avatar", avatar), banner, banner_url: portrait("banner", banner),
+    accent_color: color(data?.accent_color ?? account?.accent_color ?? cached?.accentColor ?? user?.accentColor),
+    bio: text(data?.bio ?? account?.bio ?? cached?.bio ?? fromCard('[class*="bio_"]'), 400),
+    pronouns: text(data?.pronouns ?? cached?.pronouns ?? fromCard('[class*="pronouns_"]'), 40),
+    theme_colors: Array.isArray(colors) && colors.length === 2 && colors.every(c => color(c) != null) ? [...colors] : undefined
+  });
+  const output = {
+    version: 2, user_id: expected, generated_at: new Date().toISOString(), profile,
+    source: { build_id: key(globalThis.GLOBAL_ENV?.BUILD_ID ?? globalThis.GLOBAL_ENV?.BUILD_NUMBER) ?? null }, assets
   };
+  const style = account?.display_name_styles ?? user?.displayNameStyles ?? data?.display_name_styles;
+  const display_name_styles = optional({
+    font_id: number(style?.font_id ?? style?.fontId) ?? key(style?.font_id ?? style?.fontId),
+    effect_id: number(style?.effect_id ?? style?.effectId) ?? key(style?.effect_id ?? style?.effectId),
+    colors: Array.isArray(style?.colors) ? style.colors.filter(c => color(c) != null).slice(0, 16) : undefined
+  });
+  if (display_name_styles) output.appearance = { display_name_styles };
+  const guild = account?.primary_guild ?? user?.primaryGuild;
+  const guild_id = key(guild?.identity_guild_id ?? guild?.identityGuildId ?? guild?.id);
+  if (guild && /^\d{15,21}$/.test(guild_id) && (guild.identity_enabled ?? guild.identityEnabled) === true) {
+    const badge = hash(guild.badge);
+    output.clan_badge = compact({ guild_id, tag: text(guild.tag, 8), badge,
+      badge_url: badge && asset("clan_badge", guild_id, "icon", `${cdn}/clan-badges/${guild_id}/${badge}.png?size=64`) });
+  }
 
-  if (user) {
-    check();
-    const profile = await read("/users/" + expected + "/profile");
-    if (profile?.user?.id && profile.user.id !== expected) throw Error("Profile account mismatch.");
-    const cached = client.UserProfileStore?.getUserProfile?.(expected);
-    if (cached?.userId && cached.userId !== expected) throw Error("Profile store mismatch.");
-    const data = profile?.user_profile;
-    output.bio = text(data?.bio ?? profile?.user?.bio ?? cached?.bio, 400);
-    output.pronouns = text(data?.pronouns ?? cached?.pronouns, 40);
-    const colors = data?.theme_colors ?? cached?.themeColors;
-    if (Array.isArray(colors) && colors.length === 2 && colors.every(c => Number.isInteger(c) && c >= 0 && c <= 0xffffff))
-      output.theme_colors = [colors[0], colors[1]];
-
-    const nitro = summary(profile?.premium_progress, profile?.premium_since ?? cached?.premiumSince);
-    const boost = summary(profile?.premium_guild_progress, profile?.premium_guild_since ?? cached?.premiumGuildSince);
-    if (Object.values(nitro).some(v => v !== undefined)) output.nitro = nitro;
-    if (Object.values(boost).some(v => v !== undefined)) output.boost = boost;
-
-    const accounts = profile?.connected_accounts ?? cached?.connectedAccounts;
-    if (Array.isArray(accounts)) output.connected_accounts = accounts
-      .filter(a => key(a?.type) && text(a.name) && a.visibility === 1 && !a.revoked)
-      .map(a => ({ type: key(a.type), name: text(a.name), id: key(a.id) }));
-    const links = data?.links ?? cached?.links;
-    if (Array.isArray(links)) output.links = links.flatMap(l => {
-      try {
-        const url = new URL(text(l?.url, 512));
-        const label = text(l?.label ?? l?.name, 32);
-        if (label && url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash)
-          return [{ label, url: url.href }];
-      } catch {}
-      return [];
-    });
-
-    const cosmetics = [];
-    const add = (type, entry) => {
-      if (!key(type) || !entry) return;
-      const id = key(entry.id ?? entry);
-      const sku_id = key(entry.sku_id ?? entry.skuId);
-      const asset = typeof entry.asset === "string" && /^[a-z0-9_./:-]{1,160}$/i.test(entry.asset) ? entry.asset : undefined;
-      if (id || sku_id || asset) cosmetics.push({ type, id, sku_id, asset });
+  // Only the two profile equipment collections seed this list, never a shop or inventory.
+  const kinds = ["avatar_decoration", "profile_effect", "nameplate", "profile_frame"];
+  const kind = value => Number.isInteger(value) ? kinds[value] ?? key(value) : key(value)?.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
+  const equipped = new Map();
+  function equip(type, row) {
+    if (!type || !row || !own(row) || row.equipped === false || !key(type)) return;
+    const sku = key(row.sku_id ?? row.skuId);
+    const id = key(row.id ?? row.item_id ?? row.itemId ?? row);
+    const slot = kinds.includes(type) ? type : type + ":" + (sku ?? id ?? path(row.asset));
+    const prior = equipped.get(slot);
+    if (prior && ((sku && prior.sku && prior.sku !== sku) || (id && prior.id && prior.id !== id))) return;
+    equipped.set(slot, { type, sku: prior?.sku ?? sku, id: prior?.id ?? id, rows: [...(prior?.rows ?? []), row] });
+  }
+  function equipment(rows) {
+    if (Array.isArray(rows)) for (const row of rows) equip(kind(row?.type), row);
+    else if (rows && typeof rows === "object") for (const name of Object.keys(rows)) equip(kind(name), rows[name]);
+  }
+  equip("avatar_decoration", account?.avatar_decoration_data !== undefined ? account.avatar_decoration_data : user?.avatarDecorationData);
+  equipment(account?.collectibles !== undefined ? account.collectibles : user?.collectibles);
+  equipment(data?.collectibles !== undefined ? data.collectibles : cached?.collectibles);
+  equip("profile_effect", data?.profile_effect ?? data?.profile_effect_id);
+  equip("profile_frame", data?.profile_frame);
+  for (const [type, value] of [["profile_effect", cached?.profileEffect ?? cached?.profileEffectId], ["profile_frame", cached?.profileFrame]]) {
+    const chosen = equipped.get(type);
+    if ((!chosen && data?.collectibles === undefined && data?.[type] === undefined) ||
+        (chosen?.id && chosen.id === key(value?.id)) ||
+        (chosen?.sku && chosen.sku === key(value?.skuId ?? value?.sku_id))) equip(type, value);
+  }
+  function resolveProduct(type, id, sku) {
+    const shop = store("CollectiblesCategoryStore");
+    if (sku) return { sku, product: maybe(() => shop?.getProduct(sku)) };
+    // Older equipped records can reference just the item. Match that exact item in the
+    // already-loaded public catalog; a bundle or reused item can have more than one SKU.
+    if (!id) return {};
+    const products = maybe(() => shop?.products?.values());
+    if (!products) return {};
+    let match;
+    for (const product of products) {
+      if (!list(product?.items).some(item => kind(item?.type) === type && key(item?.id) === id)) continue;
+      const sku = key(product.skuId ?? product.sku_id);
+      if (!sku) continue;
+      if (match && match.sku !== sku) return {};
+      match = { sku, product };
+    }
+    return match ?? {};
+  }
+  for (const { type, id, sku: equippedSku, rows } of equipped.values()) {
+    const { sku, product } = resolveProduct(type, id, equippedSku);
+    const matches = i => i && (kind(i.type) === type || (i.type == null && id && id === key(i.id))) && (!id || !i.id || key(i.id) === id) &&
+      (!(i.sku_id ?? i.skuId) || (i.sku_id ?? i.skuId) === sku);
+    const item = list(product?.items).find(matches) ??
+      (sku && list(maybe(() => store("CollectiblesPurchaseStore")?.getPurchase(sku)?.items)).find(matches));
+    const sources = [...rows, item];
+    const get = (...names) => {
+      for (const row of sources) for (const name of names) if (row?.[name] != null) return row[name];
     };
-    add("avatar_decoration", profile?.user?.avatar_decoration_data ?? user.avatarDecorationData);
-    add("profile_effect", data?.profile_effect ?? cached?.profileEffect ?? cached?.profileEffectId);
-    add("profile_frame", data?.profile_frame ?? cached?.profileFrame);
-    const collectibles = profile?.user?.collectibles ?? user.collectibles;
-    if (collectibles && typeof collectibles === "object")
-      for (const type of Object.keys(collectibles)) add(type, collectibles[type]);
-    if (cosmetics.length) output.cosmetics = cosmetics;
+    const expires = get("expires_at", "expiresAt");
+    const cosmetic = compact({ type, id: id ?? key(item?.id), sku_id: sku,
+      product_id: key(get("product_id", "productId") ?? product?.id), item_id: key(get("item_id", "itemId") ?? item?.id),
+      asset: path(get("asset", "asset_path", "assetPath")), name: text(get("name", "title") ?? product?.name),
+      label: text(get("label", "accessibility_label", "accessibilityLabel"), 512), palette: text(get("palette")),
+      description: text(get("description") ?? product?.description, 512), expires_at: date(expires) ?? number(expires),
+      animation_type: number(get("animation_type", "animationType")) ?? text(get("animation_type", "animationType")),
+      inner_width: number(get("inner_width", "innerWidth")), overflow_top: number(get("overflow_top", "overflowTop")),
+      overflow_bottom: number(get("overflow_bottom", "overflowBottom")), overflow_horizontal: number(get("overflow_horizontal", "overflowHorizontal"))
+    });
+    if (!(cosmetic.id || sku || cosmetic.asset || cosmetic.product_id || cosmetic.item_id)) continue;
+    const add = (variant, url, meta) => asset(type, cosmetic.id, variant, url, sku, meta);
+    if (type === "avatar_decoration" && hash(cosmetic.asset)) add("original", `${cdn}/avatar-decoration-presets/${cosmetic.asset}.png`);
+    if (type === "nameplate") {
+      if (cosmetic.asset?.startsWith("nameplates/")) for (const file of ["static.png", "img.png", "asset.webm"])
+        add(file, `${cdn}/assets/collectibles/${cosmetic.asset.replace(/\/$/, "")}/${file}`);
+      if (/^\d{15,21}$/.test(sku)) for (const variant of ["static", "animated", "video"])
+        add(variant, `${cdn}/media/v1/collectibles-shop/${sku}/${variant}`);
+    }
+    const media = get("assets");
+    for (const [variant, src] of Object.entries({
+      static: media?.static_image_path ?? media?.staticImagePath, animated: media?.animated_image_path ?? media?.animatedImagePath,
+      video: media?.video_path ?? media?.videoPath, thumbnail: get("thumbnailPreviewSrc", "thumbnail_preview_src"),
+      reduced_motion: get("reducedMotionSrc", "reduced_motion_src"), still: get("staticFrameSrc", "static_frame_src")
+    })) add(variant, path(src) ? `${cdn}/assets/collectibles/${src}` : src);
+    for (const layer of list(get("layers"))) {
+      const layerId = key(layer?.id);
+      if (layer?.src) add(layerId, layer.src, layer);
+      else if (path(layerId) && /^\d{15,21}$/.test(sku)) add(layerId, `${cdn}/media/v1/collectibles-shop/${sku}/${layerId}/static`, layer);
+    }
+    const effects = list(get("effects")).slice(0, 32).flatMap((layer, i) => {
+      const src = add(`effect_${i}`, layer?.src, layer) ?? path(layer?.src);
+      if (!src) return [];
+      for (const alt of list(layer.randomizedSources)) add(`effect_${i}_alternate`, alt?.src);
+      const pos = layer.position;
+      return [compact({ src, width: dimension(layer.width), height: dimension(layer.height),
+        loop: typeof layer.loop === "boolean" ? layer.loop : undefined,
+        position: optional({ x: Number.isFinite(pos?.x) ? pos.x : undefined, y: Number.isFinite(pos?.y) ? pos.y : undefined }),
+        duration: number(layer.duration), start: number(layer.start), loop_delay: number(layer.loopDelay ?? layer.loop_delay),
+        z_index: Number.isSafeInteger(layer.zIndex ?? layer.z_index) ? layer.zIndex ?? layer.z_index : undefined })];
+    });
+    if (effects.length) cosmetic.effects = effects;
+    if (kinds.includes(type)) output[type] = cosmetic;
+    else if ((output.collectibles?.length ?? 0) < 32) (output.collectibles ??= []).push(cosmetic);
+  }
 
-    addBadges(cached?.badges);
-    addBadges(profile?.badges);
-    const directory = await read("/users/@me/badges");
-    if (directory?.user_id && directory.user_id !== expected) throw Error("Badge account mismatch.");
-    addBadges(Array.isArray(directory) ? directory : directory?.user_badges ?? directory?.badges ?? directory?.items);
-    check();
-  } else {
-    // Stock Web fallback: read only visible fields in your own open profile card, never the page at large.
-    const own = 'img[src^="https://cdn.discordapp.com/avatars/' + expected + '/"]';
-    const panel = document.querySelector('section[class*="panels_"] [class*="avatarWrapper_"] ' + own);
-    const card = document.querySelector('[class*="user-profile-"] ' + own)?.closest('[class*="user-profile-"]');
-    if (!panel || !card) throw Error("Open your own profile with a matching account avatar, or use manual entry.");
-    output.bio = text(card.querySelector('[class*="bio_"]')?.textContent, 400);
-    output.pronouns = text(card.querySelector('[class*="pronouns_"]')?.textContent, 40);
-    for (const img of card.querySelectorAll('img[src^="https://cdn.discordapp.com/badge-icons/"]')) {
-      const hash = new URL(img.src).pathname.match(/^\/badge-icons\/([a-f0-9]{32})\./i)?.[1];
-      const id = img.closest("[data-badge-id]")?.getAttribute("data-badge-id");
-      if (hash && key(id)) addBadges([{ id, icon: hash, name: text(img.alt) }]);
+  // A profile badge row is displayed. Directory rows (including tiers) can be unearned.
+  const progress = (row, start) => {
+    const p = list(row?.progress)[0] ?? row?.requirements?.[0] ?? row;
+    const tier = row?.current_tier ?? row?.tier ?? row?.level ?? row?.key;
+    return compact({ since: date(start ?? row?.since), tier: number(tier) ?? text(tier),
+      unlocked_at: date(row?.tier_obtained_at?.[tier] ?? row?.obtained_at ?? row?.unlocked_at ?? row?.unlockedAt ?? row?.achieved_at),
+      next_unlocked_at: date(row?.next_unlocked_at ?? row?.nextUnlockedAt),
+      progress: number(p?.current ?? p?.progress ?? p?.value), target: number(p?.threshold ?? p?.target),
+      unit: text(p?.unit), milestone_text: text(row?.milestone_text, 512) });
+  };
+  output.nitro = optional(progress(response?.premium_progress, response?.premium_since ?? cached?.premiumSince));
+  output.boost = optional(progress(response?.premium_guild_progress, response?.premium_guild_since ?? cached?.premiumGuildSince));
+  const directory = includeCatalog && user ? await read("/users/@me/badges") : undefined;
+  if (!own(directory)) throw Error("Badge account mismatch.");
+  const stored = user && maybe(() => store("BadgeDirectoryStore")?.getBadges(expected));
+  const catalog = Array.isArray(directory) ? directory : directory?.badges ?? directory?.items ?? stored;
+  const displayed = response?.badges ?? cached?.badges ?? [];
+  const directoryNames = [null, "premium_tenure", "partner", "certified_moderator", "hypesquad", "hypesquad_house_1",
+    "hypesquad_house_2", "hypesquad_house_3", "bug_hunter_level_1", "bug_hunter_level_2", "verified_developer",
+    "early_supporter", "guild_booster", "legacy_username", "quest_completed", "april_fools_2026", "orb_profile_badge",
+    "gifting", "account_age", "streaming", "game_time", "game_variety", "staff", "orb_void"];
+  function family(id) {
+    if (id === "premium" || id?.startsWith("premium_tenure_")) return "premium_tenure";
+    if (id?.startsWith("guild_booster_lvl")) return "guild_booster";
+    return id;
+  }
+  const owned = new Map(), shownByFamily = new Map(), references = [];
+  function badgeInfo(row, id, tier) {
+    const source = assetURL(row?.icon_url ?? row?.iconSrc);
+    const icon = hash(row?.icon ?? row?.icon_hash ?? row?.iconHash) ?? hash(source?.match(/\/badge-icons\/(\w+)\./)?.[1]);
+    const raster = assetURL(tier?.simple_icon_raster_url ?? row?.simple_icon_raster_url ?? source);
+    const simple = tier?.simple_icon_url ?? row?.simple_icon_url ?? row?.simple_icon;
+    const artwork = tier?.complex_icon_static_url ?? row?.complex_icon_static_url ?? row?.artwork;
+    const rarity = tier?.rarity ?? row?.rarity;
+    return compact({ id, name: text(row?.name), description: text(row?.localized_description ?? row?.description, 512),
+      category: key(row?.category ?? row?.type), icon,
+      icon_url: icon ? `${cdn}/badge-icons/${icon}.png` : /\/assets\/content\/[\da-f]{64}\.(?:png|webp|gif)$/i.test(raster) ? raster : undefined,
+      simple_icon: assetURL(simple) ?? path(simple), artwork: assetURL(artwork) ?? path(artwork),
+      link: link(row?.link ?? row?.url), rarity: number(rarity) ?? text(rarity),
+      next_tier: number(row?.next_tier) ?? text(row?.next_tier), leveling_instructions: text(row?.leveling_instructions, 512),
+      ...progress(row) });
+  }
+  const rejected = row => !own(row) || row?.owned === false || row?.unlocked === false || row?.earned === false;
+  function show(row) {
+    const id = key(row?.id ?? row?.badge_id);
+    if (!id || rejected(row) || row.hidden || owned.size >= 256) return;
+    const badge = { ...badgeInfo(row, id), displayed: true, earned: true };
+    if (family(id) === "premium_tenure" && output.nitro?.since) badge.since = output.nitro.since;
+    if (family(id) === "guild_booster" && output.boost?.since) badge.since = output.boost.since;
+    owned.set(id, badge);
+    shownByFamily.set(family(id), id);
+  }
+  for (const badge of list(displayed)) show(badge);
+  if (card) for (const img of card.querySelectorAll('img[src^="https://cdn.discordapp.com/badge-icons/"]')) {
+    show({ id: img.closest("[data-badge-id]")?.getAttribute("data-badge-id"), name: img.alt,
+      icon: new URL(img.src).pathname.match(/^\/badge-icons\/([a-f0-9]{32})\./i)?.[1] });
+  }
+  function record(row, explicit) {
+    const b = row?.badge ?? row;
+    if (!b || !own(b) || !own(row)) return;
+    const directory_id = key(b.badge_id ?? row.badge_id ?? row.badgeId);
+    const name = key(b.id) ?? directoryNames[directory_id] ?? directory_id;
+    if (!key(name)) return;
+    const id = shownByFamily.get(family(name)) ?? name;
+    const current = row.current_tier ?? b.current_tier;
+    const tiers = list(b.tiers).filter(t => t && own(t)).slice(0, 64);
+    const tier = tiers.find(t => t.key === current);
+    const badge = { ...badgeInfo(b, id, tier), ...progress(row), directory_id };
+    const milestones = tiers.map(t => optional({ ...progress(t),
+      unlocked_at: date(b.tier_obtained_at?.[t.key] ?? t.obtained_at) })).filter(Boolean);
+    if (milestones.length) badge.milestones = milestones;
+    const earned = !rejected(row) && !rejected(b) && (explicit || [row, b].some(r => r.owned === true || r.earned === true || r.unlocked === true) ||
+      !!badge.unlocked_at || tier?.owned === true);
+    if (includeCatalog && !explicit) {
+      references.push({ ...badge, id: name, earned });
+      for (const t of tiers) if (key(t.key)) references.push({ ...badgeInfo(t, name), directory_id,
+        earned: t.owned === true, unlocked_at: date(b.tier_obtained_at?.[t.key] ?? t.obtained_at) });
+    }
+    if (!earned || (!owned.has(id) && owned.size >= 256)) return;
+    const displayed = owned.get(id);
+    const merged = { ...badge, ...displayed, earned: true, displayed: displayed?.displayed ?? false };
+    if (merged.icon) merged.icon_url = `${cdn}/badge-icons/${merged.icon}.png`;
+    if (badge.icon && displayed?.icon && badge.icon !== displayed.icon) {
+      delete merged.simple_icon;
+      delete merged.artwork;
+    } else asset("badge", id, "animated", tier?.complex_icon_animated_url ?? b.complex_icon_animated_url);
+    owned.set(id, merged);
+  }
+  for (const row of list(catalog)) record(row, false);
+  for (const row of list(directory?.user_badges ?? directory?.earned_badges)) record(row, true);
+  if (owned.size || references.length) {
+    output.badges = [...owned.values()];
+    output.badge_directory = { displayed_ids: output.badges.filter(b => b.displayed).map(b => b.id), earned_ids: [...owned.keys()] };
+    if (references.length && references.length <= 512) output.badge_directory.catalog = references;
+    for (const badge of output.badges) {
+      asset("badge", badge.id, "icon", badge.icon_url);
+      asset("badge", badge.id, "simple", badge.simple_icon);
+      asset("badge", badge.id, "artwork", badge.artwork);
     }
   }
-  for (const field of ["links", "connected_accounts"]) if (!output[field]?.length) delete output[field];
-  if (badges.size) output.badges = [...badges.values()];
-  const json = JSON.stringify(output);
-  if (Object.keys(JSON.parse(json)).length < 3)
-    throw Error("No supported profile fields available. Use manual entry.");
-  if (new TextEncoder().encode(json).length > 96 * 1024)
-    throw Error("Export too large. Use manual entry.");
-  if (/\b(?:bearer|basic)\s+\S+|(?:authorization|cookie|password|token|secret|session_id)\s*[:=]|mfa\.[\w-]{20,}|(?<![\w-])[\w-]{20,}\.[\w-]{5,}\.[\w-]{20,}/i.test(json))
-    throw Error("Sensitive-looking content. Nothing copied.");
-  if (typeof copy === "function") copy(json);
-  else await navigator.clipboard.writeText(json);
-  return "Copied your profile. Review it before selecting what to share.";
+
+  // Mirror Statuscord's service-specific public profile templates, never trust a supplied URL.
+  function connectionURL(type, name, id) {
+    const n = name.trim().replace(/^@/, "");
+    const host = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+    const named = {
+      ebay: [/^[a-z0-9._-]{2,64}$/i, "www.ebay.com/usr/"], github: [/^[a-z0-9][a-z0-9-]{0,38}$/i, "github.com/"],
+      instagram: [/^[a-z0-9_.]{1,30}$/i, "www.instagram.com/"], reddit: [/^[a-z0-9_-]{3,20}$/i, "www.reddit.com/user/"],
+      tiktok: [/^[a-z0-9_.]{2,24}$/i, "www.tiktok.com/@"], twitch: [/^[a-z0-9_]{1,25}$/i, "www.twitch.tv/"],
+      twitter: [/^[a-z0-9_]{1,15}$/i, "x.com/"]
+    };
+    if (Object.hasOwn(named, type) && named[type][0].test(n)) return "https://" + named[type][1] + n;
+    if (type === "domain" && host.test(name)) return "https://" + name.toLowerCase();
+    if (type === "mastodon") {
+      const [handle, domain, extra] = n.split("@");
+      if (extra == null && /^[a-z0-9_]{1,30}$/i.test(handle) && host.test(domain)) return `https://${domain.toLowerCase()}/@${handle}`;
+    }
+    if (type === "bluesky") {
+      if (id && /^did:(plc|web):[a-z0-9._:%-]+$/i.test(id)) return "https://bsky.app/profile/" + id;
+      if (host.test(n)) return "https://bsky.app/profile/" + n.toLowerCase();
+    }
+    if (!id) return;
+    if (type === "steam" && /^7656119\d{10}$/.test(id)) return "https://steamcommunity.com/profiles/" + id;
+    if (type === "youtube" && /^UC[a-zA-Z0-9_-]{22}$/.test(id)) return "https://www.youtube.com/channel/" + id;
+    if (type === "roblox" && /^\d{1,20}$/.test(id)) return `https://www.roblox.com/users/${id}/profile`;
+    if (type === "spotify" && /^[a-z0-9._-]{1,64}$/i.test(id)) return "https://open.spotify.com/user/" + id;
+  }
+  const connections = list(response?.connected_accounts ?? cached?.connectedAccounts).flatMap(a => {
+    const type = key(a?.type), name = text(a?.name)?.trim(), id = key(a?.id);
+    // Only the public profile response guarantees that absent visibility means public.
+    const visible = a?.visibility === 1 || (response?.connected_accounts && a?.visibility === undefined);
+    if (!type || !name || !visible || a.revoked) return [];
+    return [compact({ type, name, id, url: connectionURL(type, name, id) })];
+  }).slice(0, 32);
+  if (connections.length) output.connections = connections;
+  const links = list(data?.links ?? cached?.links).flatMap(l => {
+    const label = text(l?.label ?? l?.name, 32), url = link(l?.url);
+    return label && url ? [{ label, url }] : [];
+  }).slice(0, 8);
+  if (links.length) output.links = links;
+
+  const checkedJSON = value => {
+    const json = JSON.stringify(value);
+    if (/\b(?:bearer|basic)\s+\S+|(?:authorization|cookie|password|token|secret|session_id)\s*[:=]|mfa\.[\w-]{20,}|(?<![\w-])[\w-]{20,}\.[\w-]{5,}\.[\w-]{20,}/i.test(json))
+      throw Error("Sensitive-looking content. Nothing copied.");
+    return json;
+  };
+  checkedJSON(output);
+  if (inspectAssets) for (const item of assets.filter(a => a.type !== "badge" || owned.get(a.id)?.displayed).slice(0, 32)) {
+    check();
+    try {
+      const resource = await fetch(item.url, { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(5000) });
+      const mime = resource.headers.get("Content-Type")?.split(";")[0];
+      const length = Number(resource.headers.get("Content-Length"));
+      if (!resource.ok || !/^(image|video)\/[a-z0-9.+-]{1,32}$/i.test(mime) || !(length > 0 && length <= 8 * 1024 * 1024)) continue;
+      const blob = await resource.blob();
+      if (!blob.size || blob.size > 8 * 1024 * 1024) continue;
+      item.size = blob.size; item.mime_type = mime;
+      const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
+      item.sha256 = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+      if (mime.startsWith("image/")) {
+        const image = await createImageBitmap(blob);
+        item.width = dimension(image.width); item.height = dimension(image.height); image.close();
+      }
+    } catch { /* An unavailable asset must not lose the export. */ }
+  }
+  check();
+  if (!assets.length) delete output.assets;
+  const referenceJSON = references.length ? checkedJSON({ version: 2, catalog: references }) : undefined;
+  let json = checkedJSON(output);
+  const oversize = () => new TextEncoder().encode(json).length > 96 * 1024;
+  if (oversize() && referenceJSON) {
+    delete output.badge_directory.catalog;
+    json = checkedJSON(output);
+    console.info("Catalog exceeds the import limit; use downloadCatalog() on the returned result for local research.");
+  }
+  function download(content, name) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([content], { type: "application/json" }));
+    a.download = name;
+    try { a.click(); } finally { setTimeout(() => URL.revokeObjectURL(a.href), 30000); }
+  }
+  const result = { json, download: () => download(json, "statuscord-profile.json"), copied: false };
+  if (referenceJSON) result.downloadCatalog = () => download(referenceJSON, "statuscord-badge-catalog.json");
+  if (oversize()) console.info("Export exceeds the import limit. Trim assets or badges locally before importing.");
+  try { if (devtoolsCopy) { await devtoolsCopy(json); result.copied = true; } } catch {}
+  if (!result.copied) try { await navigator.clipboard.writeText(json); result.copied = true; } catch {}
+  console.log(json);
+  if (!result.copied) {
+    console.info("Clipboard unavailable. Save the JSON below or use download() on the returned result.");
+    maybe(result.download);
+  }
+  return result;
 })();

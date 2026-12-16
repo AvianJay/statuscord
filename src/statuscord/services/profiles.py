@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timedelta
+import re
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from ..assets.badges import BadgeCatalog
@@ -12,11 +13,35 @@ from ..discord.cdn import Cdn
 from ..discord.normalize import normalize_user, sanitize_user
 from ..discord.rest import DiscordHTTPError, DiscordRest
 from ..models.common import FieldSource, ImageRef, snowflake_to_datetime, utcnow
-from ..models.customization import Cosmetic, ProfileImport
+from ..models.customization import Cosmetic, ImportedProfile, ProfileImport
 from ..models.profile import AvatarDecoration, DiscordUser, Nameplate, PrimaryGuild, Profile, ProfileLink
 from ..storage.repo import Repository, UserRecord
 
 log = logging.getLogger(__name__)
+
+
+def _expired(expires: object, now: datetime) -> bool:
+    if isinstance(expires, int | float):
+        return expires < now.timestamp() * (1000 if expires > 1e12 else 1)
+    if isinstance(expires, str):
+        try:
+            end = datetime.fromisoformat(expires)
+        except ValueError:
+            return False
+        return (end if end.tzinfo else end.replace(tzinfo=UTC)) < (
+            now if now.tzinfo else now.replace(tzinfo=UTC)
+        )
+    return False
+
+
+def _matches(raw: dict[str, Any], item: Cosmetic) -> bool:
+    """Only enrich an official item with a matching identifier and no conflicts."""
+    shared = [
+        str(raw[key]) == getattr(item, key)
+        for key in ("asset", "id", "sku_id", "product_id", "item_id")
+        if raw.get(key) and getattr(item, key)
+    ]
+    return bool(shared) and all(shared)
 
 
 class ProfileService:
@@ -83,55 +108,76 @@ class ProfileService:
         now = now or utcnow()
         ov = record.overrides
         extra = record.imported or ProfileImport(version=1, user_id=record.id)
+        details = extra.profile or ImportedProfile(
+            bio=extra.bio, pronouns=extra.pronouns, theme_colors=extra.theme_colors
+        )
         sources: dict[str, FieldSource] = {}
 
-        best, static, animated = self.cdn.avatar(du.id, du.avatar, discriminator=du.discriminator)
-        avatar = ImageRef(url=best, static_url=static, animated=animated, hash=du.avatar)
+        # Keep official identity authoritative. Rebuild image references exclusively
+        # from the authenticated user's ID and hashes, never from submitted URLs.
+        avatar_hash = du.avatar or details.avatar
+        best, static, animated = self.cdn.avatar(du.id, avatar_hash, discriminator=du.discriminator)
+        avatar = ImageRef(url=best, static_url=static, animated=animated, hash=avatar_hash)
+        if avatar_hash and not du.avatar:
+            sources["avatar"] = FieldSource.USER
 
         banner = None
-        banner_urls = self.cdn.banner(du.id, du.banner)
+        banner_hash = du.banner or details.banner
+        banner_urls = self.cdn.banner(du.id, banner_hash)
         if banner_urls:
             banner = ImageRef(
-                url=banner_urls[0], static_url=banner_urls[1], animated=banner_urls[2], hash=du.banner
+                url=banner_urls[0], static_url=banner_urls[1], animated=banner_urls[2], hash=banner_hash
             )
-            sources["banner"] = FieldSource.DISCORD
+            sources["banner"] = FieldSource.DISCORD if du.banner else FieldSource.USER
 
         decoration = None
         deco = du.avatar_decoration_data or {}
-        if isinstance(deco, dict) and deco.get("asset"):
+        reported_deco = extra.avatar_decoration
+        if reported_deco and not deco and re.fullmatch(r"(?:a_)?[a-fA-F0-9]{32}", reported_deco.asset or ""):
+            deco = reported_deco.model_dump(exclude_none=True)
+        if deco.get("asset") and not _expired(deco.get("expires_at"), now):
             expires = deco.get("expires_at")
-            expired = False
-            if isinstance(expires, int | float):
-                expires_ms = expires if expires > 1e12 else expires * 1000  # seconds or milliseconds
-                expired = expires_ms < now.timestamp() * 1000
-            if not expired:
-                decoration = AvatarDecoration(
-                    asset=str(deco["asset"]),
-                    sku_id=str(deco["sku_id"]) if deco.get("sku_id") else None,
-                    url=self.cdn.avatar_decoration(str(deco["asset"])),
-                    expires_at=int(expires) if isinstance(expires, int | float) else None,
-                )
-                sources["avatar_decoration"] = FieldSource.DISCORD
+            decoration = AvatarDecoration(
+                asset=str(deco["asset"]),
+                id=str(deco["id"]) if deco.get("id") else None,
+                sku_id=str(deco["sku_id"]) if deco.get("sku_id") else None,
+                url=self.cdn.avatar_decoration(str(deco["asset"])),
+                expires_at=expires if isinstance(expires, str | int | float) else None,
+                reported=reported_deco if reported_deco and _matches(deco, reported_deco) else None,
+            )
+            sources["avatar_decoration"] = (
+                FieldSource.DISCORD if du.avatar_decoration_data else FieldSource.USER
+            )
 
         nameplate = None
-        plate = (
-            (du.collectibles or {}).get("nameplate") if isinstance(du.collectibles, dict) else None
-        ) or {}
-        if isinstance(plate, dict) and plate.get("asset"):
-            urls = self.cdn.nameplate(str(plate["asset"]))
+        plate = (du.collectibles or {}).get("nameplate")
+        reported_plate = extra.nameplate
+        plate_source = FieldSource.DISCORD
+        if not plate and reported_plate:
+            plate = reported_plate.model_dump(exclude_none=True)
+            plate_source = FieldSource.USER
+        if isinstance(plate, dict) and plate and not _expired(plate.get("expires_at"), now):
+            asset = str(plate["asset"]) if plate.get("asset") else None
+            urls = self.cdn.nameplate(asset) if asset else {}
             nameplate = Nameplate(
-                asset=str(plate["asset"]),
+                asset=asset,
+                id=str(plate["id"]) if plate.get("id") else None,
+                name=plate.get("name") if isinstance(plate.get("name"), str) else None,
                 sku_id=str(plate["sku_id"]) if plate.get("sku_id") else None,
                 label=plate.get("label"),
                 palette=plate.get("palette"),
-                static_url=urls["static"],
-                animated_url=urls["animated"],
-                video_url=urls["video"],
+                static_url=urls.get("static"),
+                animated_url=urls.get("animated"),
+                video_url=urls.get("video"),
+                reported=reported_plate if reported_plate and _matches(plate, reported_plate) else None,
             )
-            sources["nameplate"] = FieldSource.DISCORD
+            sources["nameplate"] = plate_source
 
         primary_guild = None
         pg = du.primary_guild or {}
+        if not pg and extra.clan_badge:
+            guild = extra.clan_badge
+            pg = {"identity_guild_id": guild.guild_id, "tag": guild.tag, "badge": guild.badge}
         if isinstance(pg, dict) and pg.get("tag") and pg.get("identity_enabled", True) is not False:
             gid = str(pg.get("identity_guild_id") or "") or None
             badge_hash = pg.get("badge")
@@ -142,7 +188,7 @@ class ProfileService:
                 badge_url=self.cdn.guild_tag_badge(gid, badge_hash) if gid and badge_hash else None,
                 enabled=True,
             )
-            sources["primary_guild"] = FieldSource.DISCORD
+            sources["primary_guild"] = FieldSource.DISCORD if du.primary_guild else FieldSource.USER
 
         created_at = snowflake_to_datetime(du.id)
         badges = self.badges.from_public_flags(du.public_flags)
@@ -156,28 +202,52 @@ class ProfileService:
         badges.extend(self.badges.declared(ov.declared_badges))
         badges = self.badges.with_claims(badges, extra.badges)
         # Never expose arbitrary collectible payloads. Preserve new public cosmetic identifiers.
-        cosmetics = []
+        cosmetics: list[Cosmetic] = []
         for kind, raw in (du.collectibles or {}).items():
             if kind == "nameplate" or not isinstance(raw, dict):
                 continue
             try:
-                cosmetics.append(
-                    Cosmetic(type=kind, id=raw.get("id"), sku_id=raw.get("sku_id"), asset=raw.get("asset"))
+                item = Cosmetic(
+                    type=kind,
+                    id=raw.get("id"),
+                    sku_id=raw.get("sku_id"),
+                    asset=raw.get("asset"),
+                    product_id=raw.get("product_id"),
+                    item_id=raw.get("item_id"),
                 )
             except ValueError:
                 continue
-        if cosmetics:
-            sources["cosmetics"] = FieldSource.DISCORD
+            cosmetics.append(item)
         known = {c.type for c in cosmetics}
-        if decoration:
+        if decoration or deco:
             known.add("avatar_decoration")
-        if nameplate:
+        if nameplate or plate:
             known.add("nameplate")
         # Mixed groups take the least-privileged provenance, never the most privileged.
-        reported = [c for c in extra.cosmetics if c.type not in known]
-        if reported:
+        reported = [
+            *extra.cosmetics,
+            *extra.collectibles,
+            extra.profile_effect,
+            extra.profile_frame,
+            reported_deco,
+            reported_plate,
+        ]
+        if cosmetics:
+            sources["cosmetics"] = FieldSource.DISCORD
+        for item in reported:
+            if not item or _expired(item.expires_at, now):
+                continue
+            if item.type not in known:
+                cosmetics.append(item)
+            else:
+                for i, current in enumerate(cosmetics):
+                    official = current.model_dump(exclude_none=True)
+                    if current.type == item.type and _matches(official, item):
+                        cosmetics[i] = item.model_copy(update=official)
+                        break
+                else:
+                    continue
             sources["cosmetics"] = FieldSource.USER
-            cosmetics.extend(reported)
 
         display_name = du.display_name
         sources["display_name"] = FieldSource.DISCORD
@@ -191,6 +261,14 @@ class ProfileService:
             sources["accent_color"] = FieldSource.USER
         elif accent is not None:
             sources["accent_color"] = FieldSource.DISCORD
+        elif details.accent_color is not None:
+            accent = details.accent_color
+            sources["accent_color"] = FieldSource.USER
+
+        styles = du.display_name_styles
+        if not styles and extra.appearance and extra.appearance.display_name_styles:
+            styles = extra.appearance.display_name_styles.model_dump(exclude_none=True)
+            sources["display_name_styles"] = FieldSource.USER
 
         theme_colors = None
         if ov.theme_primary_color is not None:
@@ -200,11 +278,14 @@ class ProfileService:
             ]
             sources["theme_colors"] = FieldSource.USER
 
-        if theme_colors is None and extra.theme_colors:
-            theme_colors = extra.theme_colors
+        if theme_colors is None and details.theme_colors:
+            theme_colors = details.theme_colors
             sources["theme_colors"] = FieldSource.USER
-        for name in ("bio", "pronouns", "connected_accounts", "nitro", "boost"):
-            if getattr(ov, name, None) or getattr(extra, name):
+        accounts = extra.connections or extra.connected_accounts
+        if accounts:
+            sources["connected_accounts"] = FieldSource.USER
+        for name in ("bio", "pronouns", "nitro", "boost"):
+            if getattr(ov, name, None) or getattr(details, name, None) or getattr(extra, name):
                 sources[name] = FieldSource.USER
         if ov.links or extra.links:
             sources["links"] = FieldSource.USER
@@ -223,15 +304,15 @@ class ProfileService:
             avatar_decoration=decoration,
             nameplate=nameplate,
             primary_guild=primary_guild,
-            display_name_styles=du.display_name_styles,
+            display_name_styles=styles,
             public_flags=du.public_flags,
             badges=badges,
-            bio=ov.bio or extra.bio,
-            pronouns=ov.pronouns or extra.pronouns,
+            bio=ov.bio or details.bio,
+            pronouns=ov.pronouns or details.pronouns,
             nitro=extra.nitro,
             boost=extra.boost,
             cosmetics=cosmetics,
-            connected_accounts=extra.connected_accounts,
+            connected_accounts=accounts,
             theme_colors=theme_colors,
             links=[ProfileLink(**link.model_dump()) for link in (ov.links or extra.links)],
             sources=sources,

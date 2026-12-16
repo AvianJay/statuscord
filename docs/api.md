@@ -166,7 +166,8 @@ Requests from Discord's unfurler (`Discordbot` user agent) use a separate 300/mi
 ### Profile import and link layout
 
 Dashboard writes and private previews require same-origin session + CSRF. Use `application/json`.
-Version 1 only, no extra or duplicate keys. `400` invalid data or mismatched account, `413` oversized,
+Profile import accepts versions 1 and 2. Link layouts remain version 1. No extra or duplicate keys.
+`400` invalid data or mismatched account, `413` oversized,
 `415` wrong content type. `GET /api/me` and the account export include `profile_import` and
 `component_layout`. Both PUTs replace their section, not the other settings.
 
@@ -174,19 +175,44 @@ Version 1 only, no extra or duplicate keys. `400` invalid data or mismatched acc
 
 ```json
 {
-  "version": 1, "user_id": "123456789012345678",
-  "pronouns": "they/them", "theme_colors": [2894892, 4442020],
-  "badges": [{"id":"future:demo","name":"Sample","tier":2,"progress":3,"target":5}],
-  "cosmetics": [{"type":"profile_effect","id":"example","sku_id":"123"}]
+  "version": 2,
+  "user_id": "123456789012345678",
+  "profile": {
+    "id": "123456789012345678",
+    "bio": "**First line**\nSecond line",
+    "pronouns": "they/them",
+    "theme_colors": [2894892, 4442020]
+  },
+  "badges": [
+    {"id":"future:demo","name":"Sample","displayed":true,"earned":true,
+     "tier":2,"progress":3,"target":5}
+  ],
+  "profile_effect": {"type":"profile_effect","id":"example","sku_id":"123"},
+  "connections": [{"type":"github","name":"example","url":"https://github.com/example"}]
 }
 ```
 
-All fields after the account ID are optional; include at least one. Bio ≤400 characters, pronouns ≤40,
-two 24-bit theme colors, ≤256 unique badges, ≤32 cosmetics, ≤32 connected accounts (`type`, `name`, optional public `id`),
-≤8 links (`label`, HTTPS `url`, optional Unicode `emoji`). Badge `id` is required. Optional badge fields:
-`name`, `description`, `icon` (hash only), `rarity`, `category`, and the same progression fields as
-`nitro` and `boost`: `since`, `tier`, `unlocked_at`, `next_unlocked_at`, `progress`, `target`.
-Dates are ISO strings. Cosmetics require `type` and at least one of `id`, `sku_id` or `asset`.
+Supply at least one selected field. `user_id` or `profile.id` must identify the signed-in Discord
+account; if supplied, both must match. Version 1 still accepts top-level `bio`, `pronouns`,
+`theme_colors`, `cosmetics` and `connected_accounts` instead of the version 2 sections.
+
+- `profile`: bio ≤400 characters, pronouns ≤40, two 24-bit theme colors, accent color, identity and
+  avatar/banner hashes and CDN references. `appearance.display_name_styles` stores font, effect and colors.
+  `clan_badge` describes the equipped guild tag. Imported names never override OAuth identity.
+- `badges`: ≤256 distinct IDs. Badge details can include a name, description, category, hash (`icon`),
+  `icon_url`, `simple_icon`, `artwork`, `link`, `rarity`, dates, progression and ≤64 `milestones`.
+  `nitro` and `boost` support `since`, `tier`, `unlocked_at`, `next_unlocked_at`, `progress`, `target`,
+  `unit` and `milestone_text`. Dates are ISO strings. Undisplayed and unearned records are private.
+- Equipped `avatar_decoration`, `nameplate`, `profile_effect`, `profile_frame` and ≤32 other
+  `collectibles` retain identifiers, label and artwork metadata. Include `type` for each other
+  collectible and at least one of `id`, `sku_id`, `product_id`, `item_id`, `asset` for each item.
+- ≤32 `connections` (`type`, `name`, optional public `id` and canonical profile `url`); ≤8
+  `links` (`label`, HTTPS `url`, optional Unicode `emoji`). A supplied connection URL must agree
+  with the server's service-specific public URL builder.
+- `generated_at`, `source`, `assets` (≤512) and `badge_directory` (including ≤512 catalog records)
+  are private reference data. They do not establish ownership or select items for display. The API
+  never downloads an asset at a submitted URL. Images use server-built CDN URLs or the bundled catalog.
+
 [Source, precedence and privacy](profile-import.md) · [validation models](../src/statuscord/models/customization.py).
 
 `PUT /api/me/component-layout` and `POST /api/me/component-preview` take the same payload, up to 24 KiB.
@@ -211,7 +237,7 @@ built from fixed per-service templates, so arbitrary links are impossible. Accou
 URL (for example PlayStation, or Steam without its public ID) are listed on one small text line instead.
 `connection_icons_only: true` drops the label from buttons that have a brand emoji (accounts without one keep
 "Service: name"); labelled buttons also shrink to icon-only before accounts are dropped to fit. The built-in
-Discord button carries the `brand_discord` Application Emoji (registry entry, else Statuscord's
+Discord button has no text label and carries the `brand_discord` Application Emoji (registry entry, else Statuscord's
 `1582700814500102294`) when application emoji are enabled.
 Hiding `links` in visibility settings also hides connected accounts. The preview returns
 `layout`, `payload` (null for Open Graph fallback), options and `budget` (serialized bytes, components,

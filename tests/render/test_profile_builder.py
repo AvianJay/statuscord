@@ -7,7 +7,12 @@ import pytest
 
 from core_helpers import OTHER_ID, USER_ID, call, discord_user, gateway_presence, login, seed_user
 from statuscord.assets.emoji import EmojiRegistry, badge_emoji_name
-from statuscord.discord.components import build_component_embed, encode_inline, validate_component_embed
+from statuscord.discord.components import (
+    build_component_embed,
+    build_presence_components,
+    encode_inline,
+    validate_component_embed,
+)
 from statuscord.discord.normalize import sanitize_user
 from statuscord.models.customization import MAX_IMPORT, MAX_LAYOUT
 
@@ -92,7 +97,7 @@ def test_import_supplements_only_and_privacy(owner):
     assert "user-handle" in client.get("/@phin").text
     assert "Unknown achievement" in client.get(f"/card/{USER_ID}.svg").text
     assert "newly imported bio" in client.get(f"/embed/{USER_ID}").text
-    assert "Unknown achievement" in client.get(PUBLIC).text
+    assert "Unknown achievement" not in client.get(PUBLIC).text
     assert "Unknown achievement" not in client.get(f"/v1/users/{USER_ID}").text
 
     layout = {
@@ -190,6 +195,10 @@ def test_preparse_guards(owner):
 
 def test_presets_and_priority(owner, tmp_path):
     client, rt, h = owner
+    registry = rt.emojis()
+    for i in (7, 5, 1):
+        registry.set(badge_emoji_name(f"event{i}"), f"11111111111111111{i}")
+    registry.save()
     data = {**DATA, "badges": [{"id": "event" + str(i), "name": "Award" + str(i)} for i in range(20)]}
     assert client.put(IMPORT, json=data, headers=h).is_success
     default = client.get(PUBLIC).json()
@@ -202,7 +211,8 @@ def test_presets_and_priority(owner, tmp_path):
     assert link_rows[0]["components"][1]["emoji"] == {"name": "💡"}
     # Connected accounts are the bottom module by default.
     assert rows[-1]["type"] == 1 and rows[-1]["components"][0]["url"].startswith("https://github.com/")
-    assert "Award2" in str(rows) and "Award3" not in str(rows)
+    assert "Award" not in str(rows)
+    assert "<:badge_event7:" in str(rows)  # unregistered badges don't use up the display limit
     assert len(client.get(f"/v1/users/{USER_ID}/profile").json()["data"]["badges"]) == 23
     layout = {
         "version": 1,
@@ -222,8 +232,8 @@ def test_presets_and_priority(owner, tmp_path):
     root = result["component"]
     assert root["accent_color"] == 0 and root["components"][1]["type"] == 10
     text = encode_inline(result)
-    assert text.index("Award7") < text.index("Award5") < text.index("Phineas")
-    assert "Award1" not in text and "Visual Studio Code" in text and "Spotify" not in text
+    assert text.index("<:badge_event7:") < text.index("<:badge_event5:") < text.index("Phineas")
+    assert "<:badge_event1:" not in text and "Visual Studio Code" in text and "Spotify" not in text
     assert "**hello**" in text and "@everyone" not in text and "</script>" not in text
     assert '"emoji":{"name":"👩‍💻"}' in text
     script = re.search(
@@ -236,7 +246,8 @@ def test_presets_and_priority(owner, tmp_path):
     assert "<:badge_event7:111111111111111111>" in str(
         build_component_embed(snap, profile_url="", emojis=registry)
     )
-    assert "Award7" in str(build_component_embed(snap, profile_url="", emojis=registry, app_emoji=False))
+    plain = str(build_component_embed(snap, profile_url="", emojis=registry, app_emoji=False))
+    assert "Award7" not in plain and "<:badge_event7:" not in plain
     assert build_component_embed(snap, profile_url="", max_bytes=5) is None
     for bad in (
         {"modules": ["x"]},
@@ -246,6 +257,41 @@ def test_presets_and_priority(owner, tmp_path):
         {"links": [{"url": "https://x.org", "label": "x", "emoji": "abc"}]},
     ):
         assert client.put(LAYOUT, json={"version": 1, **bad}, headers=h).status_code == 400
+
+
+def test_discord_bio_and_emoji_rows_match_dashboard_and_message(owner):
+    client, rt, h = owner
+    registry = rt.emojis()
+    registry.set("desktop_online", "111111111111111111")
+    registry.set("mobile_idle", "222222222222222222")
+    registry.set("badge_event", "333333333333333333")
+    registry.set("brand_discord", "444444444444444444")
+    registry.set("brand_github", "555555555555555555")
+    registry.save()
+    bio = "**Title**\n\n\n||Hidden||\n[Site](https://example.org/@jay)\n> 🎶 <https://example.org/>"
+    data = {
+        **DATA,
+        "bio": bio + "\n@here @everyone <@12345> <@&345> <#123> </script> [no](javascript:alert(1))",
+        "badges": [{"id": "event", "name": "Game award"}, {"id": "unknown", "name": "Missing icon"}],
+    }
+    assert client.put(IMPORT, json=data, headers=h).is_success
+    payload = client.get(PUBLIC).json()
+    assert payload == client.post(PREVIEW, json={"version": 1}, headers=h).json()["data"]["payload"]
+    snapshot = call(client, rt.snapshots.public_snapshot, USER_ID)
+    message = build_presence_components(snapshot, profile_url="", emojis=registry)
+    for root in [payload["component"], message[0]]:
+        rows = root["components"]
+        assert rows[0]["type"] == 12 and rows[1]["accessory"]["type"] == 11
+        assert rows[2]["content"] == "<:desktop_online:111111111111111111> <:mobile_idle:222222222222222222>"
+        assert rows[3]["content"] == "<:badge_event:333333333333333333>"
+        assert rows[4]["content"].startswith(bio)
+        for invalid in ("@here", "@everyone", "<@", "<#", "</script>", "javascript:", "Missing icon"):
+            assert invalid not in str(rows)
+        for note in ("snapshot", "self-declared", "calculated", "user-set"):
+            assert note not in str(rows)
+        discord, github = [row["components"][0] for row in rows if row["type"] == 1]
+        assert discord["emoji"]["id"] == "444444444444444444" and "label" not in discord
+        assert github["emoji"]["id"] == "555555555555555555"
 
 
 def test_budget_multibyte_and_empty_og(owner):

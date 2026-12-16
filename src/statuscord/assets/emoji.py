@@ -13,8 +13,7 @@ owner uploaded by hand) and stores the IDs in a small JSON file::
       }
     }
 
-The server only *reads* the registry. A missing or corrupt file yields an empty registry (with a
-logged warning) so rendering falls back to text instead of crashing.
+Renderers read the registry. The collector can reconcile it with the application on startup.
 
 This module deliberately has no rasterisation dependency; PNG rendering lives in the CLI.
 """
@@ -71,10 +70,13 @@ def status_emoji_name(status: str) -> str:
     return f"status_{status}"
 
 
-def badge_emoji_name(badge_id: str) -> str:
+def badge_emoji_name(badge_id: str, icon_hash: str | None = None) -> str:
     """Use a stable, collision-resistant key even for long, tiered or future IDs."""
+    if icon_hash:
+        # Reserve a separate namespace so an untrusted badge ID can't alias a privileged icon.
+        return "badge_i_" + hashlib.sha256(icon_hash.lower().encode()).hexdigest()[:24]
     key = "badge_" + badge_id
-    if is_valid_emoji_name(key) and not badge_id.startswith("x_"):
+    if is_valid_emoji_name(key) and not badge_id.startswith(("x_", "i_")):
         return key
     return "badge_x_" + hashlib.sha256(badge_id.encode()).hexdigest()[:24]
 
@@ -97,7 +99,7 @@ class EmojiSpec:
 
     def svg(self, size: int) -> str:
         if self.kind == "badge":
-            raise ValueError("badges use admin-supplied PNGs only")
+            raise ValueError("badges use PNG artwork")
         if self.kind == "brand":
             if not self.markup or not self.markup.startswith("<svg "):
                 raise ValueError("brand emoji without markup")
@@ -330,6 +332,13 @@ class EmojiRegistry:
     def get(self, name: str) -> EmojiEntry | None:
         return self._entries.get(name)
 
+    def discard_synced(self, live_ids: set[str]) -> bool:
+        """Remove deleted application IDs, never operator overrides."""
+        stale = [e.name for e in self if e.source == "synced" and e.id not in live_ids]
+        for name in stale:
+            del self._entries[name]
+        return bool(stale)
+
     def set(
         self,
         name: str,
@@ -381,6 +390,25 @@ class EmojiRegistry:
     def platform_status(self, platform: str, status: str, fallback: str = "") -> str:
         """Markdown for a platform in a status (``desktop`` + ``idle`` -> ``<:desktop_idle:id>``)."""
         return self.markdown(platform_emoji_name(str(platform), str(status)), fallback)
+
+    def badge(self, badge_id: str, icon_hash: str | None = None, tier: str | None = None) -> str:
+        """Never substitute a different tier or a legacy ID for changed artwork."""
+        from .badges import BadgeCatalog
+
+        catalog = BadgeCatalog.default()
+        key = f"{badge_id}:{tier}" if tier and not badge_id.endswith(f":{tier}") else badge_id
+        known = catalog.declarable.get(key)
+        if not known and key == badge_id:
+            known = next((d for d in catalog.flags.values() if d.id == key), None)
+            if key == catalog.premium_def.id:
+                known = catalog.premium_def
+        expected = known.icon_hash if known else None
+        artwork = icon_hash or expected
+        if artwork:
+            emoji = self.markdown(badge_emoji_name(key, artwork))
+            if emoji or artwork.lower() != expected:
+                return emoji
+        return self.markdown(badge_emoji_name(key))
 
     def status(self, status: str, fallback: str = "") -> str:
         """Markdown for a status-only indicator (``online`` -> ``<:status_online:id>``)."""

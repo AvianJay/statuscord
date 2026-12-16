@@ -5,21 +5,41 @@
 	import { session } from '#lib/session.svelte.js';
 	import { copyText } from '#lib/clipboard.js';
 	import type { DiscordImport, Me } from '#lib/types.js';
-	import { available, reviewImport, selected, type ImportField } from './import.js';
+	import { available, MAX_IMPORT, reviewImport, reviewValue, selected, type ImportField } from './import.js';
 	import script from './self-export.js.txt?raw';
 
 	let { me }: { me: Me } = $props();
 	const i = t.importer;
 	const saver = new SaveState();
-	let snippet = $derived(script.replace('__STATUSCORD_USER_ID__', me.user.id));
+	let includeCatalog = $state(false);
+	let inspectAssets = $state(false);
+	let snippet = $derived(script.replace('__STATUSCORD_USER_ID__', me.user.id)
+		.replace('const includeCatalog = false', `const includeCatalog = ${includeCatalog}`)
+		.replace('const inspectAssets = false', `const inspectAssets = ${inspectAssets}`));
 	let feedback = $state('');
 	let raw = $state('');
 	let review = $state<DiscordImport | null>(null);
 	let fields = $state<ImportField[]>([]);
+	let excluded = $state<string[]>([]);
+	let picked = $derived(review && selected(review, fields, excluded));
+	let canSave = $derived(picked && Object.keys(picked).some(k => !['version', 'user_id', 'generated_at', 'source'].includes(k)));
 
 	function reset() {
 		review = null;
 		fields = [];
+		excluded = [];
+	}
+	async function openFile(file?: File) {
+		if (!file) return;
+		reset();
+		raw = '';
+		if (file.size > MAX_IMPORT) return saver.fail(i.oversize);
+		try {
+			raw = await file.text();
+			inspect();
+		} catch {
+			saver.fail(i.invalid);
+		}
 	}
 	function inspect() {
 		reset();
@@ -32,8 +52,8 @@
 	}
 
 	async function commit() {
-		if (!review || !fields.length) return;
-		const value = selected(review, fields);
+		if (!picked || !canSave) return;
+		const value = picked;
 		await saver.run(async () => {
 			const imported = await api.putImport(value);
 			if (session.me) session.me.profile_import = imported;
@@ -65,11 +85,15 @@
 		<details>
 			<summary>{i.method}</summary>
 			<p>{i.how}</p>
+			<p class="muted small">{i.limits}</p>
+			<label><input type="checkbox" bind:checked={includeCatalog} /> {i.catalog}</label>
+			<label><input type="checkbox" bind:checked={inspectAssets} /> {i.assets}</label>
 			<pre>{snippet}</pre>
 			<button class="btn" onclick={async () => feedback = await copyText(snippet) ? t.common.copied : t.common.copyFailed}>{i.copy}</button>
 			<span role="status">{feedback}</span>
-			<p class="muted small">{i.limits}</p>
 		</details>
+		<label>{i.open} <input type="file" accept=".json,application/json" disabled={saver.saving}
+			onchange={(e) => { void openFile(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label>
 		<div class="field">
 			<label for="self-data">{i.paste}</label>
 			<textarea id="self-data" rows="4" maxlength="98304" autocomplete="off" spellcheck="false"
@@ -79,13 +103,25 @@
 		{#if review}
 			<h3>{i.select}</h3>
 			{#each available(review) as key (key)}
+				{@const value = reviewValue(review, key)}
 				<div class="item">
 					<label><input type="checkbox" bind:group={fields} value={key} /> {i.fields[key]}</label>
-					<pre>{JSON.stringify(review[key], null, 2)}</pre>
+					{#if Array.isArray(value) && ['connections','connected_accounts','links','badges','collectibles'].includes(key)}
+						<div class="rows">
+							{#each value as row, index}
+								{#if fields.includes(key)}
+									<label class="small"><input type="checkbox" bind:group={excluded} value={`${key}:${index}`} /> {i.omit} {index + 1}</label>
+								{/if}
+								<pre>{JSON.stringify(row, null, 2)}</pre>
+							{/each}
+						</div>
+					{:else}
+						<pre>{JSON.stringify(value, null, 2)}</pre>
+					{/if}
 				</div>
 			{/each}
 			<p class="small">{i.warning}</p><p class="muted small">{i.visibility}</p>
-			<button class="btn btn-primary" onclick={commit} disabled={!fields.length || saver.saving}>{i.save}</button>
+			<button class="btn btn-primary" onclick={commit} disabled={!canSave || saver.saving}>{i.save}</button>
 		{/if}
 		{#if saver.message}
 			<p role="status" class:failure={saver.kind === 'error'}>{saver.message}</p>
@@ -97,6 +133,9 @@
 	.importer { display: grid; grid-template-columns: minmax(0,1fr); gap: .9rem; min-width: 0; }
 	button { justify-self: start; }
 	summary, label { font-weight: 650; cursor: pointer; }
+	label { display: block; }
+	input[type=file] { display: block; max-width: 100%; }
+	.rows { max-height: 24rem; overflow: auto; }
 	details p { margin: .7rem 0; }
 	pre { max-height: 14rem; font-size: var(--fs-small); overflow: auto; white-space: pre-wrap;
 		overflow-wrap: anywhere; padding: .7rem; border-radius: var(--r-m); background: var(--ground-deep); }

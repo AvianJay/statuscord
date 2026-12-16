@@ -52,7 +52,7 @@ log = logging.getLogger(__name__)
 
 WIDGETS: tuple[tuple[str, str, str], ...] = (
     ("header", "Header", "Banner, avatar with status, display name, username, pronouns and server tag"),
-    ("badges", "Badges", "Discord badges; self-declared badges are visibly marked as unverified"),
+    ("badges", "Badges", "Profile badges"),
     ("custom_status", "Custom status", "Your custom status with emoji"),
     ("bio", "Bio", "Your Statuscord bio (supports a small subset of Discord markdown)"),
     ("activities", "Activities", "Games and other Rich Presence activities"),
@@ -390,7 +390,6 @@ class RenderEngine:
             "show_status": True,
             "decoration": True,
             "banner": True,
-            "nameplate": True,
             "server_tag": True,
             "tokens": tokens,
             "width": width,

@@ -106,7 +106,7 @@ def test_message_has_connection_buttons_at_the_bottom(client: TestClient, runtim
     assert container["type"] == CONTAINER
     body = container["components"]
     rows = [i for i, c in enumerate(body) if c["type"] == ACTION_ROW]
-    assert rows and rows[-1] >= len(body) - 2  # last row sits right above the footer
+    assert rows and rows[-1] == len(body) - 1
     buttons = body[rows[-1]]["components"]
     assert [b["url"] for b in buttons] == [
         "https://github.com/octocat",
@@ -194,12 +194,14 @@ def test_icon_only_connection_buttons(client: TestClient, runtime: Runtime) -> N
     message_github = [b for b in _buttons(components) if b["url"] == "https://github.com/octocat"]
     assert message_github and "label" not in message_github[0]
 
-    # Without application emojis every button keeps its label.
+    # Without application emojis connections keep labels and Discord keeps its icon-only shape.
     plain = build_component_embed(
         snap, profile_url="https://statuscord.com/@phin", emojis=Emojis(), app_emoji=False
     )
     assert plain is not None
-    assert all(b.get("label") for b in _all_buttons(plain))
+    discord, *accounts = _all_buttons(plain)
+    assert "label" not in discord and discord["emoji"] == {"name": "🔗"}
+    assert all(b.get("label") for b in accounts)
 
 
 def test_labeled_connections_shrink_to_icons_before_dropping_accounts(
@@ -228,7 +230,7 @@ def test_discord_profile_button_uses_brand_discord_emoji(client: TestClient, run
         return next(b for b in _all_buttons(payload) if b["url"].startswith("https://discord.com/users/"))
 
     button = discord_button(emojis=Emojis())
-    assert button["label"] == "Discord"
+    assert "label" not in button
     assert button["emoji"] == {"id": "1582700814500102294", "name": "brand_discord", "animated": False}
     assert discord_button(emojis=None)["emoji"]["id"] == "1582700814500102294"
 
@@ -236,7 +238,7 @@ def test_discord_profile_button_uses_brand_discord_emoji(client: TestClient, run
         known = {**Emojis.known, "brand_discord": "1500000000000000003"}
 
     assert discord_button(emojis=OwnApplication())["emoji"]["id"] == "1500000000000000003"
-    assert "emoji" not in discord_button(emojis=Emojis(), app_emoji=False)
+    assert "id" not in discord_button(emojis=Emojis(), app_emoji=False)["emoji"]
 
 
 @pytest.mark.parametrize(

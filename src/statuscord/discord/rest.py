@@ -184,7 +184,10 @@ class DiscordRest:
     # ------------------------------------------------------------------ application emojis
     async def list_application_emojis(self) -> list[dict[str, Any]]:
         body = await self.request("GET", f"/applications/{self.application_id}/emojis")
-        return list(body.get("items", [])) if isinstance(body, dict) else list(body or [])
+        items = body.get("items") if isinstance(body, dict) else body
+        if not isinstance(items, list):
+            raise DiscordHTTPError(502, {"message": "invalid application emoji inventory"})
+        return items
 
     async def create_application_emoji(self, name: str, image_data_uri: str) -> dict[str, Any]:
         return await self.request(

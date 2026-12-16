@@ -16,7 +16,7 @@ previews and native Discord **Component Embeds** (Components V2 link previews).
 - **Lanyard compatible** — `GET /v1/users/:id`, the WebSocket protocol and the KV store work with existing
   Lanyard clients; native endpoints expose a richer normalized model.
 - **Profiles** — avatar (animated), banner, accent color, avatar decorations, nameplates, server tags, verified
-  badges from `public_flags`, plus user-provided bio, pronouns, theme colors and links (clearly labelled).
+  badges from `public_flags`, plus imported badges, bio, pronouns, theme colors and links. The API retains provenance.
 - **[Profile builder](docs/dashboard.md#profile-builder-discord-link-previews)** — reorder Discord preview
   modules and badges, choose activities and buttons, and check the live payload budget. Optional
   [self-import](docs/profile-import.md) adds user-reported details without changing publication.

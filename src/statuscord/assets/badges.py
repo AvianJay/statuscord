@@ -11,6 +11,8 @@ Badge *ownership* rules (never inferred from asset availability):
 from __future__ import annotations
 
 import json
+import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache
@@ -26,6 +28,23 @@ FLAG_ORDER = [
     "hypesquad_house_3", "bug_hunter_level_1", "bug_hunter_level_2", "active_developer",
     "verified_developer", "early_supporter",
 ]  # fmt: skip
+
+
+def _identifier(value: str) -> str:
+    """Match privileged badge labels even with case, punctuation or spacing changes."""
+    return "".join(c for c in unicodedata.normalize("NFKC", value).casefold() if c.isalnum())
+
+
+def _raster_hash(value: str | None) -> str | None:
+    if value:
+        match = re.fullmatch(
+            r"(?:https://cdn\.discordapp\.com/)?(?:badge-icons/|assets/content/)?"
+            r"((?:a_)?[a-fA-F0-9]{32}|[a-fA-F0-9]{64})(?:\.(?:png|webp|gif))?(?:\?.*)?",
+            value,
+        )
+        if match:
+            return match[1].lower()
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +104,7 @@ class BadgeCatalog:
                     id=bid,
                     name=f"{family['name']}: {tier['name']}",
                     icon_url=tier.get("icon_url"),
+                    icon_hash=_raster_hash(tier.get("icon_url")),
                     family=family["family"],
                     threshold=tier.get("threshold"),
                     unit=tier.get("unit"),
@@ -92,6 +112,16 @@ class BadgeCatalog:
                 defs.append(d)
                 self.declarable[bid] = d
             self.tiered[family["family"]] = defs
+        self._content = {
+            d.icon_hash: d for d in self.declarable.values() if d.icon_hash and len(d.icon_hash) == 64
+        }
+        self._tenure = {d.icon_hash for d in self.declarable.values() if d.family == "premium_tenure"}
+        reserved = [*self.flags.values(), self.premium_def]
+        self._reserved = {_identifier(value) for d in reserved for value in (d.id, d.name)}
+        self._reserved.update(
+            {"discordemployee", "discordmoderator", "discordpartner", "discordcertifiedmoderator"}
+        )
+        self._reserved_icons = {d.icon_hash.lower() for d in reserved if d.icon_hash}
         self._order = {bid: i for i, bid in enumerate(FLAG_ORDER)}
 
     @classmethod
@@ -143,6 +173,7 @@ class BadgeCatalog:
             id="account_age",
             name=tier.name,
             icon_url=tier.icon_url,
+            icon_hash=tier.icon_hash,
             source=BadgeSource.DERIVED,
             verified=False,
             tier=tier.id.split(":", 1)[-1],
@@ -171,27 +202,57 @@ class BadgeCatalog:
         return badges
 
     def with_claims(self, badges: list[Badge], claims: list[BadgeClaim]) -> list[Badge]:
-        """Merge extensions by id. A user claim can never overwrite verified fields."""
+        """Merge extensions by id. Claims never establish ownership of a verified badge."""
         known = {b.id: b for b in badges}
-        # Flag and Nitro badges are verifiable through Discord itself, so a user claim may annotate one the
-        # user actually has but can never introduce one (no "Discord Staff" look-alikes by id or icon).
-        reserved = [*self.flags.values(), self.premium_def]
-        reserved_ids = {d.id for d in reserved}
-        reserved_icons = {d.icon_hash.lower() for d in reserved if d.icon_hash}
         for item in claims:
-            if item.id in known:
-                known[item.id] = known[item.id].model_copy(update={"reported": item})
+            if item.earned is False or item.displayed is False:
                 continue
-            if item.id in reserved_ids or (item.icon and item.icon.lower() in reserved_icons):
+            icon = _raster_hash(item.icon or item.icon_url) or _raster_hash(item.simple_icon)
+            current = known.get(item.id)
+            if current and current.verified:
+                updates: dict[str, Any] = {"reported": item}
+                # OAuth establishes Nitro, not its tenure. Only display known
+                # subscriber artwork, and keep the two provenances distinct.
+                if item.id == self.premium_def.id and icon and icon in self._tenure:
+                    updates.update(
+                        icon_hash=icon,
+                        icon_url=self.icon_template.format(hash=icon),
+                        icon_source=BadgeSource.USER_DECLARED,
+                    )
+                known[item.id] = current.model_copy(update=updates)
                 continue
+            if (
+                _identifier(item.id) in self._reserved
+                or _identifier(item.name or "") in self._reserved
+                or any(
+                    (value or "").removeprefix("a_") in self._reserved_icons
+                    for value in (
+                        icon,
+                        _raster_hash(item.id),
+                        _raster_hash(item.artwork),
+                        _raster_hash(item.simple_icon),
+                    )
+                )
+            ):
+                continue
+            if current and current.source == BadgeSource.DERIVED:
+                known[item.id] = current.model_copy(update={"reported": item})
+                continue
+            # Never fetch arbitrary content hashes or submitted artwork URLs.
+            # Only the packaged tier catalog can select a content asset.
             catalog = self.declarable.get(item.id)
+            if item.tier is not None:
+                catalog = self.declarable.get(f"{item.id}:{item.tier}", catalog)
+            if icon and len(icon) == 64:
+                catalog = self._content.get(icon)
+                icon = None
             known[item.id] = Badge(
                 id=item.id,
                 name=item.name or (catalog.name if catalog else item.id),
                 description=item.description,
-                icon_hash=item.icon or (catalog.icon_hash if catalog else None),
-                icon_url=self.icon_template.format(hash=item.icon)
-                if item.icon
+                icon_hash=icon or (catalog.icon_hash if catalog else None),
+                icon_url=self.icon_template.format(hash=icon)
+                if icon
                 else (catalog.icon_url if catalog else None),
                 source=BadgeSource.USER_DECLARED,
                 verified=False,

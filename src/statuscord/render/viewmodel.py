@@ -14,7 +14,6 @@ from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ..models.presence import PLATFORM_ORDER, Activity, ActivityType, Status
-from ..models.profile import BadgeSource
 from ..models.snapshot import UserSnapshot
 from . import markdown
 from .text import clean, color_hex, format_clock, format_date
@@ -34,9 +33,6 @@ ACTIVITY_HEADINGS = {
     ActivityType.WATCHING: "Watching",
     ActivityType.COMPETING: "Competing in",
 }
-DECLARED_NOTE = "Self-declared, not verified by Discord"
-DERIVED_NOTE = "Derived by Statuscord from account data, not a Discord badge"
-OAUTH_NOTE = "Verified through Discord login; may be out of date"
 _ALLOWED_IMAGE_HOSTS = ("cdn.discordapp.com", "media.discordapp.net", "i.scdn.co", "i.ytimg.com",
                         "static-cdn.jtvnw.net")  # fmt: skip
 
@@ -105,7 +101,6 @@ class BadgeVM:
     icon_url: str | None
     source: str
     verified: bool
-    marker: str  # "" | "declared" | "derived"
 
 
 @dataclass(slots=True)
@@ -170,13 +165,6 @@ class SpotifyVM:
 
 
 @dataclass(slots=True)
-class NameplateVM:
-    static_url: str
-    animated_url: str | None
-    palette: str
-
-
-@dataclass(slots=True)
 class ServerTagVM:
     tag: str
     badge_url: str | None
@@ -193,7 +181,6 @@ class LinkVM:
 class CardVM:
     user_id: str
     display_name: str
-    display_name_user_set: bool
     username: str
     discriminator: str | None
     bot: bool
@@ -204,7 +191,6 @@ class CardVM:
     theme_colors: tuple[str, str] | None
     name_colors: list[str]
     decoration: ImageVM | None
-    nameplate: NameplateVM | None
     server_tag: ServerTagVM | None
     badges: list[BadgeVM]
     bio: str
@@ -262,8 +248,6 @@ class CardVM:
             urls.append(self.banner.pick(animate))
         if self.decoration:
             urls.append(self.decoration.pick(animate))
-        if self.nameplate:
-            urls.append(self.nameplate.static_url)
         if self.server_tag:
             urls.append(self.server_tag.badge_url)
         urls.extend(b.icon_url for b in self.badges[:24])  # do not fetch off-card badge art
@@ -293,15 +277,7 @@ def _decoration_static(url: str) -> str:
 def _badge_vm(badge: Any) -> BadgeVM:
     name = clean(badge.name, 80)
     source = str(badge.source)
-    marker = ""
-    if source == BadgeSource.USER_DECLARED or (not badge.verified and source != BadgeSource.DERIVED):
-        marker, title = "declared", f"{name} — {DECLARED_NOTE}"
-    elif source == BadgeSource.DERIVED:
-        marker, title = "derived", f"{name} — {DERIVED_NOTE}"
-    elif source == BadgeSource.DISCORD_OAUTH:
-        title = f"{name} — {OAUTH_NOTE}"
-    else:
-        title = name
+    title = name
     if badge.reported is not None:
         detail = badge.reported
         fields = [clean(detail.description, 200)]
@@ -313,8 +289,12 @@ def _badge_vm(badge: Any) -> BadgeVM:
         ):
             if value is not None:
                 fields.append(f"{label}: {clean(value, 64)}")
+        if detail.milestone_text:
+            fields.append(clean(detail.milestone_text, 200))
+        elif detail.progress is not None and detail.target is not None:
+            fields.append(f"{detail.progress}/{detail.target} {clean(detail.unit, 32)}".rstrip())
         if any(fields):
-            title += " · User-provided: " + " · ".join(filter(None, fields))
+            title += " · " + " · ".join(filter(None, fields))
     return BadgeVM(
         id=clean(badge.id, 96),
         name=name,
@@ -322,7 +302,6 @@ def _badge_vm(badge: Any) -> BadgeVM:
         icon_url=_image_url(badge.icon_url),
         source=source,
         verified=bool(badge.verified),
-        marker=marker,
     )
 
 
@@ -414,15 +393,6 @@ def build_view(snapshot: UserSnapshot, *, now_ms: int | None = None) -> CardVM:
     if profile.avatar_decoration and _image_url(profile.avatar_decoration.url):
         deco_url = profile.avatar_decoration.url
         decoration = ImageVM(url=deco_url, static_url=_decoration_static(deco_url), animated=True)
-
-    nameplate = None
-    plate = profile.nameplate
-    if plate and _image_url(plate.static_url):
-        nameplate = NameplateVM(
-            static_url=plate.static_url or "",
-            animated_url=_image_url(plate.animated_url),
-            palette=clean(plate.palette, 24),
-        )
 
     server_tag = None
     pg = profile.primary_guild
@@ -519,12 +489,14 @@ def build_view(snapshot: UserSnapshot, *, now_ms: int | None = None) -> CardVM:
             if details:
                 notes.append(f"{name} · " + " · ".join(details))
     if profile.sources.get("cosmetics") == "user":
-        notes.extend(f"{c.type} · {c.id or c.asset or c.sku_id}" for c in profile.cosmetics)
+        for cosmetic in profile.cosmetics:
+            name = cosmetic.name or cosmetic.label
+            if name and cosmetic.type != "nameplate":
+                notes.append(f"{cosmetic.type.replace('_', ' ').title()} · {name}")
 
     return CardVM(
         user_id=snapshot.user_id,
         display_name=clean(profile.display_name, 64) or clean(profile.username, 64) or snapshot.user_id,
-        display_name_user_set=str(profile.sources.get("display_name", "")) == "user",
         username=clean(profile.username, 64),
         discriminator=clean(profile.discriminator, 4) or None,
         bot=profile.bot,
@@ -535,7 +507,6 @@ def build_view(snapshot: UserSnapshot, *, now_ms: int | None = None) -> CardVM:
         theme_colors=theme_colors,
         name_colors=_names_colors(profile.display_name_styles),
         decoration=decoration,
-        nameplate=nameplate,
         server_tag=server_tag,
         badges=[_badge_vm(b) for b in profile.badges],
         bio=clean(profile.bio, 1000, multiline=True),

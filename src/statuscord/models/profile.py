@@ -1,7 +1,7 @@
 """Normalized profile model.
 
 A :class:`Profile` merges three kinds of data, and records the provenance of each field in
-``sources`` so renderers can label anything that Discord did not provide:
+``sources`` so API clients can distinguish user submissions from official data:
 
 * official Discord data (bot ``GET /users/{id}``, gateway member/user objects, OAuth2 ``identify``),
 * data derived from it (creation date and account age from the snowflake),
@@ -63,25 +63,32 @@ class Badge(Model):
     verified: bool
     tier: str | None = None
     icon_hash: str | None = None
+    icon_source: BadgeSource | None = None
+    """Set when artwork provenance differs from ownership, e.g. a reported Nitro tier."""
     reported: BadgeClaim | None = None
     """Optional user-reported details, never verified even when ownership is verified."""
 
 
 class AvatarDecoration(Model):
     asset: str
+    id: str | None = None
     sku_id: str | None = None
     url: str
-    expires_at: int | None = None
+    expires_at: int | float | str | None = None
+    reported: Cosmetic | None = None
 
 
 class Nameplate(Model):
-    asset: str
+    asset: str | None = None
+    id: str | None = None
+    name: str | None = None
     sku_id: str | None = None
     label: str | None = None
     palette: str | None = None
     static_url: str | None = None
     animated_url: str | None = None
     video_url: str | None = None
+    reported: Cosmetic | None = None
 
 
 class PrimaryGuild(Model):

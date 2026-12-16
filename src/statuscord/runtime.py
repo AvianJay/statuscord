@@ -112,6 +112,12 @@ class Runtime:
 
         if self.settings.runs_collector and self.settings.collector_configured:
             assert self.settings.discord_bot_token is not None
+            if self.settings.discord_application_id and self.rest:
+                from .services.emojis import EmojiSync
+
+                sync = EmojiSync(self)
+                self.bus.subscribe(sync.on_event)
+                self._tasks.append(asyncio.create_task(sync.run(), name="emoji-sync"))
             self.gateway = GatewayClient(
                 self.collector,
                 self.settings.discord_bot_token.get_secret_value(),
@@ -127,6 +133,7 @@ class Runtime:
     async def stop(self) -> None:
         for task in self._tasks:
             task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
         if self.hub is not None:
             await self.hub.close_all()
         if self.gateway is not None:
@@ -195,6 +202,9 @@ class Runtime:
                 self._emoji_registry = None
         elif self._emoji_registry is not None:
             self._emoji_registry.reload_if_changed()  # pick up `statuscord assets emoji` changes
+        app_id = self.settings.discord_application_id
+        if self._emoji_registry and app_id and self._emoji_registry.application_id not in (None, app_id):
+            return None
         return self._emoji_registry
 
     def profile_url(self, user_id: str, slug: str | None) -> str:

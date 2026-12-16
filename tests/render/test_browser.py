@@ -120,6 +120,9 @@ def test_dashboard_profile_import_and_link_layout(page, render_client, monkeypat
     builder = page.locator("#builder")
     preview = builder.get_by_role("article")
     preview.wait_for()
+    discord = preview.locator(f'.buttons > span[title="https://discord.com/users/{USER_ID}"]')
+    assert discord.locator("img").count() == 1 and not discord.inner_text().strip()
+    assert "snapshot" not in preview.inner_text().lower()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), page.evaluate(
         """[...document.querySelectorAll('.dashboard,.toc,.content,.block,.panel,.preview')]
         .map(el => [el.id, el.classList[0], Math.round(el.getBoundingClientRect().width)])"""
@@ -131,7 +134,7 @@ def test_dashboard_profile_import_and_link_layout(page, render_client, monkeypat
         "pronouns": "not-picked",
         "badges": [{"id": "future", "name": "Game award"}],
     }
-    imports.get_by_label("Paste your version 1 export").fill(json.dumps(raw))
+    imports.get_by_label("Paste your version 1 or 2 export").fill(json.dumps(raw))
     imports.get_by_text("Review on this device").click()
     save = imports.get_by_role("button", name="Import selected fields")
     assert save.is_disabled()
@@ -144,8 +147,13 @@ def test_dashboard_profile_import_and_link_layout(page, render_client, monkeypat
     assert "pronouns" not in client.get("/api/me").json()["data"]["profile_import"]
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.set_viewport_size({"width": 1280, "height": 900})
-    builder.get_by_label("Custom Markdown").fill("**Hello from the builder**")
+    builder.get_by_label("Custom Markdown").fill(
+        "**Hello from the builder**\n\n||hidden||\n[Example](https://example.org)"
+    )
     preview.get_by_text("Hello from the builder").wait_for()
+    assert preview.locator(".spoiler").inner_text() == "hidden"
+    assert preview.locator('.link[title="https://example.org"]').inner_text() == "Example"
+    assert not preview.locator("a").count()
     builder.get_by_label("Show avatar with identity").uncheck()
     builder.get_by_label("Follow profile automatically").first.uncheck()
     builder.locator('li[data-id="future"] button[data-action="up"]').click()
@@ -165,3 +173,41 @@ def test_dashboard_profile_import_and_link_layout(page, render_client, monkeypat
     preview.get_by_text("Hello from the builder").wait_for()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors
+
+
+@pytest.mark.skipif(not (WEB_BUILD / "200.html").is_file(), reason="Build the dashboard with npm run build")
+def test_review_v2_file_and_emojis(page, render_client, monkeypatch):
+    from statuscord.assets.emoji import badge_emoji_name
+
+    monkeypatch.setenv(BUILD_DIR_ENV, str(WEB_BUILD))
+    client, rt = render_client
+    registry = rt.emojis()
+    registry.set("desktop_online", "111111111111111111")
+    registry.set(badge_emoji_name("sample", "a" * 32), "222222222222222222")
+    registry.save()
+    page.goto(ORIGIN + "/dashboard")
+    imports = page.locator("#import")
+    raw = {
+        "version": 2,
+        "profile": {"id": USER_ID, "bio": "**New bio**\n||two||", "pronouns": "not shared"},
+        "badges": [{"id": "sample", "icon": "a" * 32, "displayed": True}],
+        "profile_effect": {"id": "42", "sku_id": "1234"},
+        "connections": [{"type": "github", "name": "first"}, {"type": "github", "name": "second"}],
+        "badge_directory": {"catalog": [{"id": "unearned"}]},
+    }
+    imports.locator("input[type=file]").set_input_files(
+        {"name": "v2.json", "mimeType": "application/json", "buffer": json.dumps(raw).encode()}
+    )
+    for label in ("Bio", "Badges", "Profile effect", "Public connections"):
+        imports.get_by_label(label, exact=True).check()
+    imports.get_by_label("Exclude item 2", exact=True).check()
+    imports.get_by_role("button", name="Import selected fields").click()
+    preview = page.locator("#builder article")
+    preview.get_by_text("New bio", exact=True).wait_for()
+    assert preview.locator(".spoiler").inner_text() == "two"
+    for ident in ("111111111111111111", "222222222222222222"):
+        assert preview.locator(f'img[src*="{ident}"]').count() == 1
+    saved = client.get("/api/me").json()["data"]["profile_import"]
+    assert saved["profile_effect"]["sku_id"] == "1234"
+    assert "pronouns" not in saved["profile"] and "badge_directory" not in saved
+    assert [row["name"] for row in saved["connections"]] == ["first"]

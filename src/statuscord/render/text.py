@@ -27,7 +27,6 @@ def clean(text: object, limit: int = 512, *, multiline: bool = False) -> str:
         value = " ".join(value.split())
     else:
         value = value.replace("\r\n", "\n").replace("\r", "\n")
-        value = re.sub(r"\n{3,}", "\n\n", value).strip()
     if len(value) > limit:
         value = value[: max(0, limit - 1)].rstrip() + "…"
     return value

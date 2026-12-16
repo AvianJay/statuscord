@@ -12,7 +12,7 @@ working directory (see `src/statuscord/config.py`). The CLI **never prints token
 
 | Command | Talks to Discord | Writes files |
 |---|---|---|
-| `serve` | (the server does) | — |
+| `serve` | collector restores emoji IDs; uploads when auto-sync is enabled | registry and runtime data |
 | `check-config` | no | no |
 | `assets render` | no | `--out` directory |
 | `assets emoji list` | `GET` only | no |
@@ -315,7 +315,21 @@ removing emojis would break every message that already references them. To repla
 (*Your app → Emojis*) and run `statuscord assets emoji sync --apply` again; the missing name is then
 uploaded and the registry is updated.
 
-## Optional badge emoji
+## Badge emoji
+
+The collector restores the registry on startup and by default uploads missing platform/status
+artwork and badges used on published profiles. Only visible badges in an enabled badge module
+are eligible. It checks up to 32 in the configured order, never the whole user badge directory.
+It fetches only bounded PNGs under Discord's `badge-icons/` or known catalog tier images
+under `assets/content/`. It never uses an imported URL. Set `STATUSCORD_EMOJI_AUTO_SYNC=false`
+to restore only and require operator uploads. Rasterizing new emojis requires the `assets` extra.
+
+To approve a Discord badge by icon hash, use the same sync path:
+
+```sh
+statuscord assets emoji sync --badge-hash 7d9ae358c8c5e118768335dbe68b4fb8
+statuscord assets emoji sync --badge-hash 7d9ae358c8c5e118768335dbe68b4fb8 --apply
+```
 
 Badge mappings use the existing application registry alongside platform/status entries. Register an
 already uploaded emoji by its **profile badge ID**; this updates local metadata only:
@@ -332,7 +346,7 @@ statuscord assets emoji sync --badge event:example=./my-art.png --confirm-rights
 # Inspect the dry run before repeating it with --apply.
 ```
 
-No Discord badge is downloaded, bundled or automatically re-uploaded. Supplied IDs map to
-`badge_<id>` where possible; long or nonstandard IDs use the stable `badge_x_` digest form. Do not
-derive the key manually: `--badge` handles both. Missing mappings fall back to labels. A registry ID
-does **not** prove that Discord renders app emoji in link previews. See [manual checks](manual-verification.md).
+For an exact artwork override use `--badge @HASH=ID` on import or `--badge @HASH=FILE` on sync.
+Artwork keys (`badge_i_…`) are stable across restores and distinct from ID keys (`badge_<id>`
+or `badge_x_…`). A changed hash never reuses a generic ID mapping. Missing artwork is omitted
+from compact badge rows. The registry stores application artwork IDs, not user ownership.

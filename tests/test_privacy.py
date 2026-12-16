@@ -75,6 +75,8 @@ def test_badge_claims_cannot_introduce_flag_badges() -> None:
     claims = [
         BadgeClaim(id="staff", name="Discord Staff"),
         BadgeClaim(id="totally_custom", name="Discord Staff", icon=staff.icon_hash),
+        BadgeClaim(id="employee", name="D i s c o r d  S t a f f"),
+        BadgeClaim(id="other", simple_icon=f"https://cdn.discordapp.com/badge-icons/{staff.icon_hash}.png"),
         BadgeClaim(id=catalog.premium_def.id, name="Nitro"),
         BadgeClaim(id="quest_completed", name="Completed a Quest"),
     ]

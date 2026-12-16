@@ -1,8 +1,8 @@
 """A deliberately tiny, safe subset of Discord markdown for user bios.
 
 Supported: ``**bold**``, ``*italic*`` / ``_italic_``, ``__underline__``, ``~~strike~~``,
-`` `code` ``, ``||spoiler||``, custom emoji ``<:name:id>`` / ``<a:name:id>`` and bare ``https://``
-autolinks. Nothing else — in particular no raw HTML, no masked links, no images by URL.
+`` `code` ``, ``||spoiler||``, custom emoji ``<:name:id>`` / ``<a:name:id>`` and HTTPS links.
+No raw HTML or images by URL.
 
 Safety model: the input is parsed into a small tree, and HTML is produced *only* from that tree:
 text nodes are always escaped and every tag comes from a fixed list. Delimiters are matched
@@ -15,16 +15,21 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
 
 from markupsafe import Markup, escape
 
+from ..models.customization import safe_link
 from .text import clean
 
 MAX_INPUT = 2000
 MAX_DEPTH = 6
 EMOJI_RE = re.compile(r"<(a?):([A-Za-z0-9_~]{1,32}):(\d{15,21})>")
 URL_RE = re.compile(r"https://[^\s<>\"'`|\\^{}]+")
+# Also used by the Discord text display renderer. Allow balanced parentheses in a URL path.
+MARKDOWN_LINK = re.compile(
+    r"\[(?P<label>[^\[\]<>\n\\]+)\]\((?P<target>(?:[^\s()]|\([^\s()]*\))+)\)"
+    r"|<(?P<autolink>https://[^\s<>]+)>"
+)
 # Order matters: two-character delimiters first.
 DELIMITERS: tuple[tuple[str, str], ...] = (
     ("**", "strong"),
@@ -45,6 +50,7 @@ class Node:
     children: list[Node] = field(default_factory=list)
     animated: bool = False
     ident: str = ""
+    href: str = ""
 
 
 def emoji_url(emoji_id: str, animated: bool, size: int = 48) -> str:
@@ -53,10 +59,10 @@ def emoji_url(emoji_id: str, animated: bool, size: int = 48) -> str:
 
 def _valid_link(url: str) -> bool:
     try:
-        parts = urlsplit(url)
+        safe_link(url)
     except ValueError:
         return False
-    return parts.scheme == "https" and bool(parts.hostname) and not parts.username and not parts.password
+    return True
 
 
 def _trim_url(url: str) -> str:
@@ -96,6 +102,13 @@ def _parse(text: str, depth: int) -> list[Node]:
                 nodes.append(Node("code", text[i + 1 : end]))
                 i = end + 1
                 continue
+        if ch in "[<" and (link := MARKDOWN_LINK.match(text, i)):
+            url = link["target"] or link["autolink"]
+            if _valid_link(url):
+                flush()
+                nodes.append(Node("link", link["label"] or url, href=url))
+                i = link.end()
+                continue
         if ch == "<":
             m = EMOJI_RE.match(text, i)
             if m:
@@ -109,7 +122,7 @@ def _parse(text: str, depth: int) -> list[Node]:
                 url = _trim_url(m.group(0))
                 if len(url) > len("https://") and _valid_link(url):
                     flush()
-                    nodes.append(Node("link", url))
+                    nodes.append(Node("link", url, href=url))
                     i += len(url)
                     continue
         if depth < MAX_DEPTH and ch in "*_~|":
@@ -188,7 +201,7 @@ def to_html(nodes: list[Node], resolve: ImageResolver | None = None) -> Markup:
                 out.append(str(escape(label)))
         elif node.kind == "link":
             out.append(
-                f'<a class="sc-link" href="{escape(node.text)}" rel="noopener nofollow ugc" target="_blank">'
+                f'<a class="sc-link" href="{escape(node.href)}" rel="noopener nofollow ugc" target="_blank">'
                 f"{escape(node.text)}</a>"
             )
     return Markup("".join(out))  # noqa: S704 - fixed tag vocabulary, all text and attributes escaped

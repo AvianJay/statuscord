@@ -36,13 +36,12 @@
 
 {%- macro names() -%}
 <section class="sc-names">
-{%- if vm.nameplate and o.nameplate -%}{%- set np = img(vm.nameplate.static_url) -%}{%- if np %}<img class="sc-nameplate" src="{{ np }}" alt="" />{% endif -%}{%- endif -%}
-<div class="sc-name-row"><h2 class="sc-display-name{% if o.name_gradient %} sc-display-name--gradient{% endif %}"{% if o.name_style %} style="{{ o.name_style }}"{% endif %}{% if vm.display_name_user_set %} title="Display name set on Statuscord"{% endif %}>{{ vm.display_name }}</h2>
+<div class="sc-name-row"><h2 class="sc-display-name{% if o.name_gradient %} sc-display-name--gradient{% endif %}"{% if o.name_style %} style="{{ o.name_style }}"{% endif %}>{{ vm.display_name }}</h2>
 {%- if vm.bot %}<span class="sc-bot">App</span>{% endif -%}
 {%- if o.inline_platforms and vm.platforms %}<span class="sc-platforms">{% for p in vm.platforms %}{{ platform_icon(p.id, p.status, p.label ~ ": " ~ p.status_label) }}{% endfor %}</span>{% endif -%}
 </div>
 <div class="sc-subline"><span class="sc-username" title="Discord username">{{ vm.handle }}</span>
-{%- if vm.pronouns %}<span class="sc-dot"></span><span class="sc-pronouns" title="Pronouns (set on Statuscord)">{{ vm.pronouns }}</span>{% endif -%}
+{%- if vm.pronouns %}<span class="sc-dot"></span><span class="sc-pronouns" title="Pronouns">{{ vm.pronouns }}</span>{% endif -%}
 {%- if vm.server_tag and o.server_tag %}{{ server_tag() }}{% endif -%}
 </div>
 {%- if o.inline_custom_status and vm.custom_status %}<div class="sc-status-line">{{ cs_content() }}</div>
@@ -67,7 +66,7 @@
 <div class="sc-badges" role="list" aria-label="Badges">
 {%- for b in vm.badges[:o.max_badges] -%}
 {%- set bsrc = img(b.icon_url) if b.icon_url else none -%}
-<span class="sc-badge{% if b.marker %} sc-badge--{{ b.marker }}{% endif %}" role="listitem" title="{{ b.title }}" data-source="{{ b.source }}" data-verified="{{ 'true' if b.verified else 'false' }}">
+<span class="sc-badge" role="listitem" title="{{ b.title }}" data-source="{{ b.source }}" data-verified="{{ 'true' if b.verified else 'false' }}">
 {%- if bsrc %}<img src="{{ bsrc }}" alt="{{ b.title }}" />{% else %}<span class="sc-badge-fallback" role="img" aria-label="{{ b.title }}">{{ b.name[:1] }}</span>{% endif -%}
 </span>
 {%- endfor -%}
@@ -124,7 +123,7 @@
 {%- elif w == "custom_status" -%}
 {%- if vm.custom_status and not o.cs_elsewhere %}<section class="sc-section"><div class="sc-status-line">{{ cs_content() }}</div></section>{% endif -%}
 {%- elif w == "bio" -%}
-{%- if vm.bio %}<section class="sc-section sc-bio-section"><div class="sc-bio{% if o.bio_clamp %} sc-clamp sc-clamp-{{ o.bio_clamp }}{% endif %}" title="Bio set on Statuscord">{{ md(vm.bio) }}</div></section>{% endif -%}
+{%- if vm.bio %}<section class="sc-section sc-bio-section"><div class="sc-bio{% if o.bio_clamp %} sc-clamp sc-clamp-{{ o.bio_clamp }}{% endif %}">{{ md(vm.bio) }}</div></section>{% endif -%}
 {%- elif w == "activities" -%}
 {%- for a in vm.activities[:o.max_activities] %}{{ activity_card(a) }}{% endfor -%}
 {%- elif w == "spotify" -%}
@@ -132,7 +131,7 @@
 {%- elif w == "platforms" -%}
 {%- if vm.platforms and not o.inline_platforms %}{{ platforms_section() }}{% endif -%}
 {%- elif w == "links" -%}
-{%- if vm.links %}<section class="sc-section"><h3 class="sc-heading" title="Links added on Statuscord">User links</h3><ul class="sc-link-list">{% for l in vm.links %}<li><a class="sc-link-chip" href="{{ l.url }}" rel="noopener nofollow ugc" target="_blank" title="{{ l.url }}">{{ icon("link") }}<span>{{ l.label }}</span></a></li>{% endfor %}</ul></section>{% endif -%}
+{%- if vm.links %}<section class="sc-section"><h3 class="sc-heading">Links</h3><ul class="sc-link-list">{% for l in vm.links %}<li><a class="sc-link-chip" href="{{ l.url }}" rel="noopener nofollow ugc" target="_blank" title="{{ l.url }}">{{ icon("link") }}<span>{{ l.label }}</span></a></li>{% endfor %}</ul></section>{% endif -%}
 {%- elif w == "member_since" -%}
 <section class="sc-section"><h3 class="sc-heading">Member Since</h3><div class="sc-member-row">{{ icon("calendar") }}<time datetime="{{ vm.member_since_iso }}">{{ vm.member_since }}</time></div></section>
 {%- endif -%}
@@ -155,13 +154,13 @@
 {%- if o.has_header and o.header_mode == "banner" %}{{ names() }}{% endif -%}
 {%- for w in o.sections %}{{ section(w) }}{% endfor -%}
 {%- if o.full and vm.profile_notes -%}
-<details class="sc-section sc-details"><summary>More about {{ vm.display_name }} · user-provided</summary>
+<details class="sc-section sc-details"><summary>More about {{ vm.display_name }}</summary>
 {%- for note in vm.profile_notes %}<div>{{ note }}</div>{% endfor -%}
 </details>
 {%- endif -%}
 {%- if o.full and "badges" in o.sections and vm.badges|length > o.max_badges -%}
 <details class="sc-section sc-details"><summary>All {{ vm.badges|length }} badges</summary>
-{%- for badge in vm.badges %}<div title="{{ badge.title }}">{{ badge.name }}{% if badge.marker %} · {{ badge.marker }}{% endif %}</div>{% endfor -%}
+{%- for badge in vm.badges %}<div title="{{ badge.title }}">{{ badge.name }}</div>{% endfor -%}
 </details>
 {%- endif -%}
 </div>

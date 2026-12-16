@@ -11,7 +11,9 @@ import pytest
 from core_helpers import USER_ID, call, gateway_presence, login, seed_user
 from statuscord.assets.icons import PLATFORM_ICONS, STATUS_COLORS
 from statuscord.discord.components import EMBED_MAX_BYTES, validate_component_embed
+from statuscord.models import AvatarDecoration, Nameplate
 from statuscord.render.engine import STANDALONE_WIDGETS
+from statuscord.render.viewmodel import build_view
 
 
 @pytest.fixture
@@ -80,16 +82,42 @@ def test_profile_sources_stay_with_the_fields(public):
     assert client.put("/api/me/profile", json=profile, headers=headers).status_code == 200
     for path in ("/@phin", f"/embed/{USER_ID}", f"/card/{USER_ID}.svg"):
         html = client.get(path, params={"widgets": "header,badges,bio,links"}).text
-        assert "Display name set on Statuscord" in html and "Discord username" in html
-        assert "Bio set on Statuscord" in html and "Pronouns (set on Statuscord)" in html
-        assert "Links added on Statuscord" in html
+        assert "Jay" in html and "Discord username" in html
+        assert "Building things" in html and "they/them" in html and "https://example.com" in html
+        assert "set on Statuscord" not in html and "user-provided" not in html
         assert 'data-source="discord_public_flags" data-verified="true"' in html
         assert 'data-source="user_declared" data-verified="false"' in html
-        assert "Self-declared, not verified by Discord" in html
+        assert "self-declared" not in html.lower() and "sc-badge--" not in html
         assert 'data-source="derived" data-verified="false"' in html
     preview = client.get(f"/v1/users/{USER_ID}/component-embed").text
-    assert "(calculated)" in preview and "self-declared" in preview
-    assert "snapshot" in preview and "unofficial" not in preview
+    assert all(note not in preview for note in ("calculated", "self-declared", "snapshot", "user-set"))
+
+
+def test_nameplate_preserved_but_never_used_by_card(engine, snapshot_factory):
+    plate = Nameplate(
+        asset="nameplates/flowers/",
+        static_url="https://cdn.discordapp.com/assets/collectibles/nameplates/flowers/static.png",
+    )
+    decoration = AvatarDecoration(
+        asset="flowers",
+        url="https://cdn.discordapp.com/avatar-decoration-presets/flowers.png",
+    )
+    snap = snapshot_factory(profile={"nameplate": plate, "avatar_decoration": decoration})
+    vm = build_view(snap)
+    for layout in ("profile", "compact"):
+        html = engine.card_fragment(vm, engine.options(layout=layout))
+        assert "sc-nameplate" not in html and plate.static_url not in html
+        assert "sc-deco" in html
+    assert snap.profile.nameplate == plate
+    assert plate.static_url not in vm.image_urls(animate=True)
+
+
+def test_bio_markdown_preserves_lines_in_card(engine, snapshot_factory):
+    bio = "**Title**\n\n\n||Hidden||\n[Site](https://example.org/a_(b))\n[no](javascript:alert(1))"
+    vm = build_view(snapshot_factory(profile={"bio": bio}))
+    html = engine.card_fragment(vm, engine.options())
+    assert '<strong>Title</strong>\n\n\n<span class="sc-spoiler"' in html
+    assert 'href="https://example.org/a_(b)"' in html and 'href="javascript:' not in html
 
 
 def test_discovery_only_on_public_profile_pages(public):

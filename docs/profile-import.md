@@ -1,55 +1,81 @@
-# Profile extensions: data and verification
+# Profile import and self-export
 
-## What is known
+## Running the exporter
 
-* [Discord User](https://docs.discord.com/developers/resources/user) and the existing
-  [Gateway model](research/discord-presence-and-profile.md) remain the sources for public identity,
-  current presence, activities, art and public flags. **Statuscord does not request extra OAuth scopes.**
-* Discord's [Badge Directory](https://support.discord.com/hc/en-us/articles/44393096706583) separates
-  displayed slots from the rest of a collection. Discord documents [badge categories](https://support.discord.com/hc/en-us/articles/44369363856663)
-  including gaming, quests and tiered achievements. This is not a documented bot badge-inventory API.
-* The [existing client research](research/discord-presence-and-profile.md)
-  identifies the profile and badge routes. Current [store types](https://github.com/Vendicated/Vencord/blob/main/packages/discord-types/src/stores/UserProfileStore.d.ts)
-  distinguish cached camelCase fields such as `premiumGuildSince` and `profileEffectId` from HTTP-style
-  fields. [Named stores](https://github.com/Vendicated/Vencord/blob/main/src/webpack/common/stores.ts)
-  and [REST utility](https://github.com/Vendicated/Vencord/blob/main/src/webpack/common/utils.ts)
-  are community implementation references, not Discord guarantees.
+In the dashboard select **Copy self-export script**. Use the matching signed-in account on
+`https://discord.com`, open your profile and Badge Directory, then run the reviewed script in the
+browser console. Opening profile customization first can populate cached products for effects and
+frames. No client modification is required. The script is bound to the dashboard account ID.
 
-## Export boundary
+The output is JSON, not code. The script prints it locally, tries the DevTools clipboard helper and
+then the Clipboard API. If neither succeeds it also attempts a JSON download. The resolved result
+has `json`, `copied` and a `download()` method, including when the browser blocks the download.
+Paste only the JSON in the dashboard, review it and choose what to save. No result is sent to
+Statuscord by the script.
 
-`web/src/lib/dashboard/self-export.js.txt` runs only when the user chooses, on the exact Discord Web
-origin. The dashboard binds the snippet to its OAuth account ID. If already exposed, named
-`UserStore.getCurrentUser()` and `UserProfileStore.getUserProfile(selfId)` provide current identity and
-cached data. The existing client helper can make two fixed GETs: `/users/{selfId}/profile` and
-`/users/@me/badges`. The snippet rechecks identity around calls. It does not unwrap authentication,
-enumerate private modules, read browser storage or install hooks. No other account can be selected.
-Without those interfaces the fallback reads supported text and identified badge icons only from the
-matching open profile card. It stops rather than guessing when the account cannot be matched.
+Two opt-ins at the top of the script are off by default:
 
-The decoder projects only selected scalar fields into fresh objects. It merges available `badges`
-by ID with a supported directory array or `user_badges`/`badges`/`items` envelope. Explicitly unearned
-records are ignored. These extensions, tier/rarity keys, store coverage and CSS selectors are
-**experimental**, tested against synthetic inputs, not a captured signed-in user's response. Missing
-dates, progression, rarity, unknown forms or incomplete coverage are not inferred. Connection export
-requires visibility 1 and no revocation; only service type, public label and public account ID are retained (the ID lets Steam, YouTube, Spotify and Roblox connections link to their public profile). Link export
-excludes credentials, query and fragment. No raw profile, contact ID, private metadata, activity, login
-field, raw API error or session object belongs in the file. Tests exercise credential canaries and
-account switching. As with any visible free text, check the export yourself for sensitive information:
-no pattern detector can recognize arbitrary text you've posted in a bio.
+* `includeCatalog`: also read `/users/@me/badges` and include catalog metadata (not files).
+  `downloadCatalog()` saves the projected reference records separately. When the embedded directory
+  would push the profile past the 96 KiB import limit, only the local catalog download includes it.
+  The standalone catalog is not a profile import. Without this option the script uses only available
+  cached directory entries to enrich the account's own badges.
+* `inspectAssets`: read up to 32 profile assets from `cdn.discordapp.com` without credentials,
+  redirects or referrer. This excludes undisplayed badges and catalog entries. For successful bounded
+  downloads, record actual size, MIME type, SHA-256 and, for decodable images, pixel dimensions.
+  Missing assets or unavailable measurements do not invalidate the remaining profile.
 
-## Storage and precedence
+## Client interfaces checked
 
-Startup's existing `Database.create_all` adds only `profile_extras` with a cascading user FK and two
-independent JSON columns. No alteration or backfill of existing users. A pre-upgrade backup is prudent.
-An absent row uses the default layout and no imported data. Older clients writing regular profile or card
-settings leave both columns intact. User export includes the columns; import deletion keeps the layout;
-account deletion removes both. This is not a history of presence.
+Examined the public [Discord Web bundle](https://discord.com/assets/web.706b2e7e47d2d23d.js),
+web build `695694`. `web/src/lib/dashboard/self-export.js.txt` locates loaded stores by their
+`displayName` in the web client's chunk runtime. It does not load additional modules, install
+listeners, access browser storage, read headers or extract authentication data. Existing named
+client helpers are a fallback. If neither interface is available the limited DOM path requires the
+matching account avatar in both the account panel and the open profile.
 
-`ProfileService.build` merges the validated claim inside the existing model. Discord owns identity,
-public flags and live state. Verified badge names, icon and verification status survive collisions:
-the extra details live under `reported`, which is **always user-provided**, even on a verified badge.
-Unknown cosmetic types retain only type, ID, SKU and asset identifiers, not remote image URLs, scripts,
-animation data or shader code. Full web cards can show additional metadata; compact SVG/PNG omit
-unsupported interactions. The same privacy-filtered `UserSnapshot` feeds all native outputs. Layout is
-excluded from public JSON; the Lanyard-compatible endpoint is not expanded into a raw profile dump.
-See [wire examples and limits](api.md#profile-import-and-link-layout) and [manual checks](manual-verification.md).
+* `UserStore.getCurrentUser()` must match before and after reads. The only ordinary client GET is
+  `/users/{selfId}/profile`. Its `user`, `user_profile`, `badges`, `connected_accounts`,
+  `premium_since` and `premium_guild_since` differ from `UserProfileStore.getUserProfile(selfId)`'s
+  camelCase fields. The exporter projects individual fields; no response object, diagnostic, guild list,
+  contact information, private account metadata or auth material is serialized. Connected accounts
+  are taken from the public profile response, excluding revoked and explicitly hidden records.
+  Cache-only connections require explicit public visibility. Service-specific public links mirror
+  `discord/connections.py` and are revalidated by the server.
+* `user.collectibles` includes keyed entries such as nameplates. `user_profile.collectibles` is
+  also used as an array of equipped records with `sku_id`, `type` and optional `expires_at`.
+  Observed types 0, 1, 2 and 3 identify avatar decorations, profile effects, nameplates and frames.
+  `CollectiblesCategoryStore.getProduct(skuId)` and the matching `CollectiblesPurchaseStore`
+  item's metadata can resolve known equipped SKUs; neither store is used to enumerate an inventory.
+  Effect `effects` contain per-layer `src`, timing, dimensions and position. Previews and frame
+  layer references go in `assets`; no CSS or script is copied.
+* The web client reads the badge-directory response's `badges` array into
+  `BadgeDirectoryStore.getBadges(selfId)`. A directory row's numeric `badge_id` is not necessarily
+  its displayed profile `id`. The exporter matches the known families, keeps the actual displayed ID
+  and icon, and records `directory_id`. `owned`, `current_tier`, `next_tier`, `obtained_at`,
+  `tier_obtained_at`, `progress[]`, `tiers[].requirements[]` and `milestone_text` are separate
+  from display order. The exported `badges` contains displayed and explicitly earned entries;
+  `badge_directory` records both ID lists. Only the optional `catalog` contains unearned entries.
+  No threshold, artwork reference, catalog SKU or next milestone grants ownership.
+* [Discord's user resource](https://docs.discord.com/developers/resources/user) and
+  [image formats](https://docs.discord.com/developers/reference#image-formatting) cover identity,
+  avatars, banners, primary guilds and avatar decorations. The current client constructs
+  `badge-icons/{hash}.png` and `media/v1/collectibles-shop/{skuId}/{static|animated|video}`
+  URLs. Frame layers can have an intervening asset ID. The documented example nameplate path
+  `assets/collectibles/nameplates/nameplates/twilight/` returned PNGs for `static.png` and `img.png`
+  and WebM for `asset.webm` in anonymous CDN checks. Variant references do not imply the files
+  have been fetched. See also [CDN checks](research/discord-presence-and-profile.md).
+
+The script tests use synthetic accounts and response objects. Public bundle observations are not
+an end-to-end signed-in test. Missing stores, rollout-specific fields, DOM selectors and asset
+variants should be rechecked in Discord Web after client updates.
+
+## Import boundary
+
+Version 2 groups identity and appearance, equipped assets, badges and connections. Version 1 remains
+accepted. The dashboard and server reject unknown fields, mismatched user IDs and sensitive-looking
+text. Review your own free text before sharing. Imported claims stay user-provided; Discord remains
+the source for verified identity and public flags. A reported detail on an official badge is still a
+claim. `profile_extras` stores the selected import and embed layout independently. Deleting an import
+preserves the layout; deleting the account removes both. See the [API](api.md#profile-import-and-link-layout)
+and [manual checks](manual-verification.md).

@@ -28,7 +28,7 @@ def utcnow() -> datetime:
 
 
 class FieldSource(StrEnum):
-    """Where a piece of profile data came from. Renderers may label non-Discord data."""
+    """Provenance for API clients and the owner's dashboard."""
 
     DISCORD = "discord"  # official Discord API (bot REST, gateway, or OAuth2)
     DERIVED = "derived"  # computed from Discord data (e.g. account age from the snowflake)
