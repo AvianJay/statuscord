@@ -16,16 +16,18 @@ export const en = {
 		label: 'Main',
 		dashboard: 'Dashboard',
 		studio: 'Card Studio',
-		docs: 'API docs',
 		home: 'Statuscord home',
 		skip: 'Skip to content',
 		signedInAs: 'Signed in as {name}',
 		sections: 'On this page'
 	},
 	footer: {
-		unaffiliated: 'Statuscord is not affiliated with Discord.',
-		license: 'Free software under the GPL-3.0.',
-		privacy: 'Nothing is published until you switch it on.'
+		label: 'Footer',
+		github: 'GitHub',
+		api: 'API',
+		privacy: 'Privacy',
+		legal: 'Legal',
+		unaffiliated: 'Not affiliated with Discord.'
 	},
 	common: {
 		save: 'Save',
@@ -212,7 +214,7 @@ export const en = {
 		badgesNone: 'No declarable badges are available on this instance.',
 		badgesCount: '{count} of {max} selected',
 		accountAge: 'Show an account-age badge',
-		accountAgeHelp: 'Worked out from your Discord user ID, so it’s shown as verified.',
+		accountAgeHelp: 'Calculated from your Discord ID. This isn’t a badge issued by Discord.',
 		save: 'Save profile',
 		errors: {
 			displayName: 'Use 32 characters or fewer.',

@@ -22,12 +22,23 @@ Google Material Icons / Material Symbols
   (see LICENSES/Apache-2.0.txt).
   Used in src/statuscord/assets/icons.py (platform icons):
     - "public"               (Material Icons, 24px)           -> web
+      MODIFIED: uppercase closepath commands (no change to geometry).
     - "desktop_windows"      (Material Symbols, FILL1, 24px)  -> desktop
-    - "smartphone"           (Material Symbols, FILL1, 24px)  -> mobile
+    - "phone_iphone"         (Material Icons, 24px)           -> mobile
+      MODIFIED: four outer corner curves replaced with radius-2.5 arcs.
     - "head_mounted_device"  (Material Symbols, FILL1, 24px)  -> vr
     - "sports_esports"       (Material Symbols, FILL1)        -> embedded
       MODIFIED: path cropped and scaled by x0.03 into a 0 0 24 24 viewBox.
   The SVG path data is reproduced unchanged except where marked MODIFIED.
+
+Vencord PlatformIndicators
+  Copyright (c) 2022 Vendicated and contributors. GPL-3.0-or-later (see LICENSE).
+  The web and embedded paths match:
+  https://github.com/Vendicated/Vencord/blob/a27255465f7c22389c6347a666dce4d70153e520/src/plugins/platformIndicators/index.tsx#L79-L85
+  The mobile path matches the original 24px phone:
+  https://github.com/Vendicated/Vencord/blob/33c33eb0fd293c5efc75624862110181b012350c/src/plugins/platformIndicators.tsx#L50
+  The underlying Material artwork retains the Google attribution and Apache
+  License above. No Vencord plugin code is bundled.
 
 Status indicator shapes (online/idle/dnd/offline/streaming) in
 src/statuscord/assets/icons.py are original Statuscord geometry (GPL-3.0-or-later).

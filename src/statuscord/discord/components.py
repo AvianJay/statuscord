@@ -26,6 +26,7 @@ from typing import Any, Protocol
 
 from ..models.common import utcnow
 from ..models.presence import PLATFORM_ORDER, Activity, ActivityType, Status
+from ..models.profile import BadgeSource
 from ..models.snapshot import UserSnapshot
 
 IS_COMPONENTS_V2 = 1 << 15
@@ -203,8 +204,17 @@ def build_container(
             emoji_txt = cs.emoji.name[:16] + " "
         header.append(f"> {emoji_txt}{escape_md(cs.text, opts.custom_status_len)}".rstrip())
 
+    has_declared_badges = False
     if profile.badges and opts.badges:
-        names = [escape_md(b.name, 40) + ("" if b.verified else "\\*") for b in profile.badges[:6]]
+        names = []
+        for badge in profile.badges[:6]:
+            name = escape_md(badge.name, 40)
+            if badge.source == BadgeSource.DERIVED:
+                name += " (calculated)"
+            elif badge.source == BadgeSource.USER_DECLARED or not badge.verified:
+                name += "\\*"
+                has_declared_badges = True
+            names.append(name)
         header.append("-# " + " · ".join(names))
 
     avatar_url = profile.avatar.static_url or profile.avatar.url
@@ -247,8 +257,8 @@ def build_container(
     if opts.action_row_inside:
         body.append(action_row)
     if opts.footer:
-        footer = f"-# Statuscord (unofficial) · snapshot {_ts(int(now.timestamp() * 1000))}"
-        if opts.badges and any(not b.verified for b in profile.badges[:6]):
+        footer = f"-# Statuscord · snapshot {_ts(int(now.timestamp() * 1000))}"
+        if has_declared_badges:
             footer += " · \\* self-declared"
         body.append(_text(footer))
 

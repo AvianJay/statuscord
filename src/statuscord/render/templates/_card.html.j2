@@ -41,7 +41,7 @@
 {%- if vm.bot %}<span class="sc-bot">App</span>{% endif -%}
 {%- if o.inline_platforms and vm.platforms %}<span class="sc-platforms">{% for p in vm.platforms %}{{ platform_icon(p.id, p.status, p.label ~ ": " ~ p.status_label) }}{% endfor %}</span>{% endif -%}
 </div>
-<div class="sc-subline"><span class="sc-username">{{ vm.handle }}</span>
+<div class="sc-subline"><span class="sc-username" title="Discord username">{{ vm.handle }}</span>
 {%- if vm.pronouns %}<span class="sc-dot"></span><span class="sc-pronouns" title="Pronouns (set on Statuscord)">{{ vm.pronouns }}</span>{% endif -%}
 {%- if vm.server_tag and o.server_tag %}{{ server_tag() }}{% endif -%}
 </div>
@@ -132,7 +132,7 @@
 {%- elif w == "platforms" -%}
 {%- if vm.platforms and not o.inline_platforms %}{{ platforms_section() }}{% endif -%}
 {%- elif w == "links" -%}
-{%- if vm.links %}<section class="sc-section"><h3 class="sc-heading">Links</h3><ul class="sc-link-list">{% for l in vm.links %}<li><a class="sc-link-chip" href="{{ l.url }}" rel="noopener nofollow ugc" target="_blank" title="{{ l.url }}">{{ icon("link") }}<span>{{ l.label }}</span></a></li>{% endfor %}</ul></section>{% endif -%}
+{%- if vm.links %}<section class="sc-section"><h3 class="sc-heading" title="Links added on Statuscord">User links</h3><ul class="sc-link-list">{% for l in vm.links %}<li><a class="sc-link-chip" href="{{ l.url }}" rel="noopener nofollow ugc" target="_blank" title="{{ l.url }}">{{ icon("link") }}<span>{{ l.label }}</span></a></li>{% endfor %}</ul></section>{% endif -%}
 {%- elif w == "member_since" -%}
 <section class="sc-section"><h3 class="sc-heading">Member Since</h3><div class="sc-member-row">{{ icon("calendar") }}<time datetime="{{ vm.member_since_iso }}">{{ vm.member_since }}</time></div></section>
 {%- endif -%}

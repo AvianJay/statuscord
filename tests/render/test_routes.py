@@ -39,6 +39,59 @@ def _fragment_url(html):
     return unescape(re.search(r'data-fragment-url="([^"]+)"', html)[1])
 
 
+def test_public_information_and_footer(public):
+    client, _ = public
+    expected = [
+        ("/", "Statuscord"),
+        ("https://github.com/AvianJay/statuscord", "GitHub"),
+        ("/docs", "API"),
+        ("/privacy", "Privacy"),
+        ("/legal", "Legal"),
+    ]
+    for path in ("/", "/legal", "/privacy", "/@phin", f"/u/{USER_ID}", "/@missing"):
+        response = client.get(path)
+        assert response.status_code == (404 if path == "/@missing" else 200)
+        assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+        html = response.text
+        assert html.count("<footer") == html.count("Not affiliated with Discord.") == 1
+        footer = html.split("<footer")[1].split("</footer>")[0]
+        assert re.findall(r'<a href="([^"]+)">([^<]+)</a>', footer) == expected
+        assert ("trademarks" in html) == (path == "/legal")
+        if path == "/legal":
+            for ref in ("/blob/main/LICENSE", "/blob/main/NOTICE", "/blob/main/LICENSES/Apache-2.0.txt"):
+                assert 'href="https://github.com/AvianJay/statuscord' + ref + '"' in html
+            assert "Google LLC" in html and "Vencord" in html
+        if path == "/privacy":
+            assert "Stop publishing" in html and "cached copies" in html
+    assert client.get("/docs").status_code == 200
+
+
+def test_profile_sources_stay_with_the_fields(public):
+    client, rt = public
+    profile = {
+        "display_name": "Jay",
+        "bio": "Building things",
+        "pronouns": "they/them",
+        "links": [{"label": "Site", "url": "https://example.com"}],
+        "declared_badges": ["quest_completed"],
+        "show_account_age_badge": True,
+    }
+    headers = {"X-CSRF-Token": login(client, rt)}
+    assert client.put("/api/me/profile", json=profile, headers=headers).status_code == 200
+    for path in ("/@phin", f"/embed/{USER_ID}", f"/card/{USER_ID}.svg"):
+        html = client.get(path, params={"widgets": "header,badges,bio,links"}).text
+        assert "Display name set on Statuscord" in html and "Discord username" in html
+        assert "Bio set on Statuscord" in html and "Pronouns (set on Statuscord)" in html
+        assert "Links added on Statuscord" in html
+        assert 'data-source="discord_public_flags" data-verified="true"' in html
+        assert 'data-source="user_declared" data-verified="false"' in html
+        assert "Self-declared, not verified by Discord" in html
+        assert 'data-source="derived" data-verified="false"' in html
+    preview = client.get(f"/v1/users/{USER_ID}/component-embed").text
+    assert "(calculated)" in preview and "self-declared" in preview
+    assert "snapshot" in preview and "unofficial" not in preview
+
+
 def test_discovery_only_on_public_profile_pages(public):
     client, rt = public
     headers = {"X-CSRF-Token": login(client, rt)}
@@ -60,8 +113,6 @@ def test_discovery_only_on_public_profile_pages(public):
         assert "Visual Studio Code" in scripts[0]
         assert response.headers["x-frame-options"] == "DENY"
         assert "full=1" in _fragment_url(response.text)
-        assert response.text.count("<footer") == 1
-        assert '<footer class="sc-legal">' in response.text
     assert "discord:component-embed" not in client.get(f"/embed/{USER_ID}").text
 
 
@@ -99,6 +150,7 @@ def test_rendered_outputs_follow_visibility_and_revocation(public):
 def test_embed_and_widgets(public):
     client, _ = public
     response = client.get(f"/embed/{USER_ID}?theme=terminal&full=1&widgets=header,platforms")
+    assert "<footer" not in response.text and "Not affiliated" not in response.text
     assert "x-frame-options" not in response.headers
     assert "frame-ancestors *" in response.headers["content-security-policy"]
     url = _fragment_url(response.text)
@@ -113,9 +165,16 @@ def test_embed_and_widgets(public):
         base = f"/widget/{USER_ID}/{widget}"
         page = client.get(base + ".html")
         assert page.status_code == 200 and "x-frame-options" not in page.headers
-        assert f"sc-widget--{widget}" in client.get(_fragment_url(page.text)).text
-        _svg(client.get(base + ".svg"))
+        fragment = client.get(_fragment_url(page.text)).text
+        assert f"sc-widget--{widget}" in fragment
+        svg = client.get(base + ".svg")
+        _svg(svg)
+        for body in (page.text, fragment, svg.text):
+            assert "<footer" not in body and "Not affiliated" not in body
     assert client.get(f"/widget/{USER_ID}/missing.svg").status_code == 404
+    for path in ("/embed/missing", "/widget/missing/status.html"):
+        missing = client.get(path)
+        assert missing.status_code == 404 and "<footer" not in missing.text
 
 
 def test_live_refresh_follows_studio_except_explicit_overrides(public):

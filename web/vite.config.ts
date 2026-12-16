@@ -7,7 +7,11 @@ import { sveltekit } from '@sveltejs/kit/vite';
 // Override with STATUSCORD_DEV_BACKEND=http://host:port npm run dev
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 const backend = env.STATUSCORD_DEV_BACKEND ?? 'http://127.0.0.1:8080';
-const proxied = ['/api/', '/auth/', '/v1/', '/card/', '/embed/', '/badge/', '/static/'];
+const proxied = [
+	'/api/', '/auth/', '/v1/', '/card/', '/embed/', '/badge/', '/static/',
+	// Footer links that navigate away from the SPA, plus the schema used by /docs.
+	'^/(?:legal|privacy|docs|openapi\\.json)?(?:\\?.*)?$'
+];
 
 export default defineConfig({
 	plugins: [

@@ -67,6 +67,28 @@ def test_studio_preview_and_save(page, render_client, monkeypatch):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+@pytest.mark.skipif(not (WEB_BUILD / "200.html").is_file(), reason="Build the dashboard with npm run build")
+def test_footer_navigation_across_frontends(page, monkeypatch):
+    monkeypatch.setenv(BUILD_DIR_ENV, str(WEB_BUILD))
+    footer = page.get_by_role("contentinfo")
+
+    def links():
+        return footer.locator("a").evaluate_all("links => links.map(a => [a.textContent, a.href])")
+
+    for path, width in (("/dashboard", 390), ("/studio", 1280)):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.goto(ORIGIN + path)
+        footer.wait_for()
+        expected = links()
+        assert len(expected) == 5
+        assert "Not affiliated with Discord." in footer.inner_text()
+        for heading in ("Legal", "Privacy"):
+            footer.get_by_role("link", name=heading).click()
+            page.get_by_role("heading", name=heading, exact=True).wait_for()
+            assert links() == expected
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
 def test_live_page_clears_card_on_revocation(page, render_client):
     client, rt = render_client
 

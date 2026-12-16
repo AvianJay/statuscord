@@ -1,0 +1,14 @@
+{% extends "base.html.j2" %}
+{% block title %}{{ self.heading() }} · Statuscord{% endblock %}
+{% block body %}
+<div class="sc-page-bg" aria-hidden="true"></div>
+<header class="sc-topbar">
+  <a class="sc-brand" href="/">{{ logo }}<span>Statuscord</span></a>
+  <nav><a href="/dashboard">Dashboard</a></nav>
+</header>
+<main class="sc-hero sc-hero--small sc-info">
+  <h1>{% block heading %}{% endblock %}</h1>
+  {% block content %}{% endblock %}
+</main>
+{% include "_footer.html.j2" %}
+{% endblock %}

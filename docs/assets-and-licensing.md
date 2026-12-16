@@ -11,7 +11,7 @@ Research and citations: [research/reference-projects-and-licensing.md](research/
 |---|---|---|---|---|
 | Platform icon *web* | Material Icons `public` | Apache-2.0 | yes | `assets/icons.py` |
 | Platform icon *desktop* | Material Symbols `desktop_windows` | Apache-2.0 | yes | default set |
-| Platform icon *mobile* | Material Symbols `smartphone` | Apache-2.0 | yes | default set |
+| Platform icon *mobile* | Material Icons `phone_iphone` (radius-2.5 arcs) | Apache-2.0 (modified) | yes | original PlatformIndicators phone |
 | Platform icon *vr* | Material Symbols `head_mounted_device` | Apache-2.0 | yes | default set |
 | Platform icon *embedded* | Material Symbols `sports_esports` (cropped, ×0.03) | Apache-2.0 (modified) | yes | default set |
 | Status shapes (online/idle/dnd/offline/streaming) | original Statuscord geometry | GPL-3.0-or-later | yes | `status_svg()` |
@@ -21,8 +21,8 @@ Research and citations: [research/reference-projects-and-licensing.md](research/
 | Discord client CSS, gg sans font | Discord client | **Discord property** | **no** | not used |
 | User avatars/banners | Discord CDN | owned by users | **no** | fetched at runtime, opted-in users only |
 
-`LICENSES/Apache-2.0.txt` and the root `NOTICE` satisfy the Apache-2.0 redistribution conditions
-(license copy, attribution, prominent modification notice for `sports_esports`).
+See [NOTICE](../NOTICE) for attribution and modifications and [LICENSES/Apache-2.0.txt](../LICENSES/Apache-2.0.txt)
+for the artwork license.
 
 ## Platform icons
 
@@ -38,9 +38,26 @@ Every platform carries its **own** status (e.g. desktop `dnd`, mobile `idle`) �
 the global status onto a platform. Each `Icon` records `source`, `license` and (if re-framed)
 `original_view_box`; `Icon.svg(color)` returns a standalone, color-configurable SVG.
 
+### PlatformIndicators provenance
+
+The [Vencord plugin](https://github.com/Vendicated/Vencord/blob/a27255465f7c22389c6347a666dce4d70153e520/src/plugins/platformIndicators/index.tsx#L79-L85)
+is GPL-3.0-or-later. We checked the artwork separately against [Google’s Apache-2.0 source](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7).
+The tests pin the three matching 24 × 24 SVG paths:
+
+* **Web** matches `public` after uppercasing the closepath commands.
+* **Embedded** matches `sports_esports` (FILL1) after the transform `x′ = 0.03(x − 80)`, `y′ = 0.03(y + 880)`.
+* **Mobile** matches the [original Vencord phone](https://github.com/Vendicated/Vencord/blob/33c33eb0fd293c5efc75624862110181b012350c/src/plugins/platformIndicators.tsx#L50)
+  when the four cubic corners of [Google’s phone_iphone](https://github.com/google/material-design-icons/blob/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/src/hardware/phone_iphone/materialicons/24px.svg)
+  are replaced with radius-2.5 arcs. The screen and home button are unchanged.
+
+The [later mobile mask](https://github.com/Vendicated/Vencord/pull/1160), desktop Monitor and VR headset
+match Discord client graphics (see [comparisons in §C](research/reference-projects-and-licensing.md#c-platform-icon-provenance-and-licensing)).
+We found no independent redistribution grant for those versions. Desktop and VR keep their Material Symbols
+alternatives.
+
 ### Using the Discord-extracted icons locally
 
-The brief supplied Discord-extracted desktop and VR paths, and Vencord's mobile path mirrors Discord's
+The brief supplied Discord-extracted desktop and VR paths, and Vencord's later mobile path mirrors Discord's
 mobile status mask. These are Discord artwork, and Discord's brand guidelines specifically forbid
 imitating its "presence icons", so they are **not** part of the default set and must not be committed.
 They are preserved locally, outside version control:
@@ -112,8 +129,8 @@ or stylization". A pixel-faithful "Discord profile card" theme is exactly that. 
 in place:
 
 * default platform icons are Material, status shapes are original, no Discord CSS or gg sans;
-* every public page and the Discord link preview say "unofficial", and the footer carries the
-  non-affiliation notice from `NOTICE`;
+* the website footer links to `/legal` for trademarks and asset credits and says “Not affiliated with
+  Discord.” Cards, widgets and Discord previews keep source labels without site-wide notices;
 * themes use Statuscord's own CSS variables and design tokens, not Discord's classes.
 
 Still **open for the project owner**: whether the Discord-like themes and Discord status colors ship

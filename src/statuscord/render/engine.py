@@ -669,6 +669,12 @@ class RenderEngine:
     def landing_page(self) -> str:
         return self.env.get_template("landing.html.j2").render(public_url=self.settings.public_url)
 
+    def legal_page(self) -> str:
+        return self.env.get_template("legal.html.j2").render()
+
+    def privacy_page(self) -> str:
+        return self.env.get_template("privacy.html.j2").render()
+
     def not_found_page(self, *, embed: bool = False) -> str:
         return self.env.get_template("notfound.html.j2").render(embed=embed)
 

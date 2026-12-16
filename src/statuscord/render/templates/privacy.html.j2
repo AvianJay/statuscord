@@ -1,0 +1,21 @@
+{% extends "info.html.j2" %}
+{% block heading %}Privacy{% endblock %}
+{% block content %}
+  <p>Logging in with Discord or joining the server doesn’t publish your profile. You choose when to start sharing in the <a href="/dashboard">dashboard</a>.</p>
+
+  <h2>When you sign in</h2>
+  <p>Statuscord imports your Discord profile and uses cookies to complete login and keep you signed in.
+    It saves your profile and settings, not your Discord access token.</p>
+
+  <h2>What becomes public</h2>
+  <p>While publishing is on, anyone can see your Discord ID, username, display name, avatar, account
+    creation date and styling. Under <strong>Visibility</strong>, choose whether to share your status,
+    devices, activities, Spotify, profile details and API key-value data.</p>
+  <p>These choices apply to your public profile, embeds and API. Hiding a section in Card Studio only
+    changes the card layout. Viewing profiles can load images from Discord and Spotify.</p>
+
+  <h2>Stop sharing or delete your data</h2>
+  <p>Choose <strong>Stop publishing</strong> to take down your public profile and clear your current
+    presence. Other sites may keep cached copies of cards or previews.</p>
+  <p>To export your data or delete your Statuscord account, open <strong>Your data</strong> in the dashboard.</p>
+{% endblock %}

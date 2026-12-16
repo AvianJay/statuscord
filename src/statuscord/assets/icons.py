@@ -85,10 +85,9 @@ class Icon:
         return f'<symbol id="{escape(symbol_id)}" viewBox="{self.view_box}">{inner}</symbol>'
 
 
-# Default platform icons: Google Material Icons / Material Symbols (Apache-2.0, see LICENSES/Apache-2.0.txt
-# and NOTICE). Discord's own client icons (desktop "Monitor", VR headset, mobile status mask) are Discord
-# artwork and are NOT shipped; operators may load them locally with STATUSCORD_ICON_SET_FILE
-# (see docs/assets-and-licensing.md).
+# Apache-2.0 Material artwork. Web and embedded match Vencord PlatformIndicators; mobile matches
+# its original 24px phone, not the later Discord mask. Keep per-icon changes and credits in NOTICE.
+# See docs/assets-and-licensing.md for the pinned sources and optional local overrides.
 _MATERIAL_VIEWBOX = "0 -960 960 960"
 _APACHE = "Apache-2.0 (Google Material Design icons)"
 
@@ -109,15 +108,17 @@ PLATFORM_ICONS: dict[str, Icon] = {
     "mobile": Icon(
         id="mobile",
         label="Mobile",
-        view_box=_MATERIAL_VIEWBOX,
+        view_box="0 0 24 24",
         paths=(
             PathSpec(
-                "M280-40q-33 0-56.5-23.5T200-120v-720q0-33 23.5-56.5T280-920h400q33 0 56.5 "
-                "23.5T760-840v720q0 33-23.5 56.5T680-40H280Zm0-200h400v-480H280v480Z"
+                "M15.5 1h-8A2.5 2.5 0 0 0 5 3.5v17A2.5 2.5 0 0 0 7.5 23h8a2.5 2.5 0 0 0 2.5-2.5"
+                "v-17A2.5 2.5 0 0 0 15.5 1zm-4 21c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5"
+                " 1.5-.67 1.5-1.5 1.5zm4.5-4H7V4h9v14z"
             ),
         ),
-        source="Google Material Symbols 'smartphone' (FILL1, 24px), https://github.com/google/material-design-icons",
+        source="Google Material Icons 'phone_iphone' (24px), radius-2.5 corner arcs (modified)",
         license=_APACHE,
+        notes="Matches Vencord PlatformIndicators 33c33eb (original mobile icon).",
     ),
     "web": Icon(
         id="web",
@@ -131,8 +132,9 @@ PLATFORM_ICONS: dict[str, Icon] = {
                 "5 7.41 0 2.08-.8 3.97-2.1 5.39Z"
             ),
         ),
-        source="Google Material Icons 'public' (24px)",
+        source="Google Material Icons 'public' (24px), uppercase closepath commands",
         license=_APACHE,
+        notes="Matches Vencord PlatformIndicators a272554.",
     ),
     "embedded": Icon(
         id="embedded",
@@ -143,14 +145,15 @@ PLATFORM_ICONS: dict[str, Icon] = {
                 "M3.06 20.4q-1.53 0-2.37-1.065T.06 16.74l1.26-9q.27-1.8 1.605-2.97T6.06 3.6h11.88q1.8 0 "
                 "3.135 1.17t1.605 2.97l1.26 9q.21 1.53-.63 2.595T20.94 20.4q-.63 0-1.17-.225T18.78 19.5l-2.7-"
                 "2.7H7.92l-2.7 2.7q-.45.45-.99.675t-1.17.225Zm14.94-7.2q.51 0 .855-.345T19.2 12q0-.51-.345-"
-                ".855T18 10.8q-.51 0-.855.345T16.8 12q0 .51.345.855T18 13.2Zm-2.4-3.6q.51 0 .855-.345T16.8 "
-                "8.4q0-.51-.345-.855T15.6 7.2q-.51 0-.855.345T14.4 8.4q0 .51.345.855T15.6 9.6ZM6.9 "
+                ".855T18 10.8q-.51 0-.855.345T16.8 12q0 .51.345 .855T18 13.2Zm-2.4-3.6q.51 0 .855-.345T16.8 "
+                "8.4q0-.51-.345-.855T15.6 7.2q-.51 0-.855.345T14.4 8.4q0 .51.345 .855T15.6 9.6ZM6.9 "
                 "13.2h1.8v-2.1h2.1v-1.8h-2.1v-2.1h-1.8v2.1h-2.1v1.8h2.1v2.1Z"
             ),
         ),
         source="Google Material Symbols 'sports_esports' (FILL1), cropped and scaled x0.03 (modified)",
         license=_APACHE,
-        notes="'embedded' is undocumented/experimental; shown only if the gateway actually sends it.",
+        original_view_box=_MATERIAL_VIEWBOX,
+        notes="Matches Vencord PlatformIndicators a272554. Experimental; shown only when reported.",
     ),
     "vr": Icon(
         id="vr",

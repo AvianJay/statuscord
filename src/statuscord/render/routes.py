@@ -1,6 +1,6 @@
 """Public rendering routes: profile pages, live embeds, SVG/PNG cards, badges, widgets, static files.
 
-Every route renders from a privacy-filtered snapshot of a *public* user (``public_record`` +
+Every profile renderer uses a privacy-filtered snapshot of a *public* user (``public_record`` +
 ``snapshots.build``); unknown or private users get a 404 that does not distinguish the two cases.
 """
 
@@ -86,6 +86,18 @@ async def _public_or_404(rt: Runtime, ident: str) -> tuple[UserRecord, UserSnaps
 async def landing(rt: Runtime = Depends(get_runtime)) -> HTMLResponse:
     engine = _engine(rt)
     return _html(engine, engine.landing_page(), cache="public, max-age=300")
+
+
+@router.get("/legal", response_class=HTMLResponse, include_in_schema=False)
+async def legal(rt: Runtime = Depends(get_runtime)) -> HTMLResponse:
+    engine = _engine(rt)
+    return _html(engine, engine.legal_page(), cache="public, max-age=300")
+
+
+@router.get("/privacy", response_class=HTMLResponse, include_in_schema=False)
+async def privacy(rt: Runtime = Depends(get_runtime)) -> HTMLResponse:
+    engine = _engine(rt)
+    return _html(engine, engine.privacy_page(), cache="public, max-age=300")
 
 
 async def _profile(request: Request, rt: Runtime, ident: str) -> HTMLResponse:

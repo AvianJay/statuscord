@@ -1,0 +1,27 @@
+{% extends "info.html.j2" %}
+{% block heading %}Legal{% endblock %}
+{% block content %}
+  <p>Statuscord is an independent, open-source project. Discord Inc. does not operate, endorse or sponsor it.</p>
+
+  <h2>Trademarks and artwork</h2>
+  <p>Discord and Nitro are trademarks of Discord Inc. Discord owns its badges, avatar decorations, nameplates
+    and profile effects. Statuscord loads this artwork from Discord’s CDN at runtime.
+    Avatars, banners and other user content belong to their respective owners.</p>
+
+  <h2>Profile information</h2>
+  <p>Discord supplies usernames and public account badges. Statuscord calculates account age from the
+    Discord ID. It checks Nitro at login, so the badge may be out of date.</p>
+  <p>Users can set their own display name, bio, pronouns, colors and links on Statuscord.
+    Badges marked with a <strong>?</strong> are self-declared, not verified by Discord.</p>
+
+  <h2>Software and assets</h2>
+  <p>© 2026 Statuscord contributors. The software and original status indicators use the
+    <a href="https://github.com/AvianJay/statuscord/blob/main/LICENSE">GNU General Public License, version 3 or later</a>.</p>
+  <p>Default platform icons: <a href="https://github.com/google/material-design-icons">Google Material Icons and Material Symbols</a>,
+    © Google LLC, under the <a href="https://github.com/AvianJay/statuscord/blob/main/LICENSES/Apache-2.0.txt">Apache License 2.0</a>.
+    The web, console and original phone icons match
+    <a href="https://github.com/Vendicated/Vencord/tree/main/src/plugins/platformIndicators">Vencord’s PlatformIndicators</a>.
+    See <a href="https://github.com/AvianJay/statuscord/blob/main/NOTICE">NOTICE</a> for credits and changes to the artwork.</p>
+  <p>Dashboard fonts: Atkinson Hyperlegible Next and Mono, © 2020–2024 their respective project authors,
+    under the <a href="https://openfontlicense.org">SIL Open Font License 1.1</a>.</p>
+{% endblock %}

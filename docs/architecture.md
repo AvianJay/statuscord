@@ -147,8 +147,8 @@ username changes. See [`api.md`](api.md) for payloads.
 * **Abuse.** Per-IP sliding-window rate limits per route class (API, KV, render, auth, dashboard; separate
   budget for Discord's unfurler), WebSocket connection/subscription caps, heartbeat timeouts, payload caps,
   `subscribe_to_all` disabled.
-* **Branding.** Pages state that Statuscord is unofficial and not affiliated with Discord. See the risk note in
-  §7.
+* **Branding.** The site footer carries a short non-affiliation notice. `/legal` covers trademarks,
+  asset credits and licenses. See the risk note in §7.
 
 ## 5. Capability matrix
 
@@ -207,7 +207,8 @@ the data themselves (always labelled as user-provided).
   an owner decision and ideally legal review** (including the "Statuscord" name).
 * **Encryption at rest** (Developer Terms §5(c)): SQLite is not encrypted by Statuscord; run on an encrypted
   volume. Documented in [`deployment.md`](deployment.md).
-* **Privacy policy** (Developer Terms §5(a)) must be published before launch.
+* **Privacy policy** (Developer Terms §5(a)) must be published before launch. The built-in `/privacy`
+  page explains the app’s sharing controls; it does not cover an operator’s deployment-specific practices.
 * **`APPLICATION_DEAUTHORIZED` webhook** (delete data when a user removes the app) — roadmap.
 * **Manual verification required** (cannot be tested without a live bot/app): gateway collection end-to-end,
   `vr`/`embedded` reception, OAuth2 + PKCE + `guilds.join`, Component Embed rendering in real clients

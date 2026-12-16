@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import xml.etree.ElementTree as ET
 
@@ -24,6 +25,22 @@ def test_default_platform_icons_are_apache_licensed():
     for icon in PLATFORM_ICONS.values():
         assert icon.license.startswith("Apache-2.0"), icon.id
         assert "discord" not in icon.source.lower(), icon.id
+
+
+# SHA-256 of each original path's d attribute, not an SVG wrapper. See docs/assets-and-licensing.md.
+@pytest.mark.parametrize(
+    ("platform", "digest"),
+    [
+        ("web", "a0b6789a00fb10986d5dd7fe39811ef83a08292e0a5b9a039b930f25446cf161"),
+        ("embedded", "ed10e87907ed05dae39b4ff06cfc2a87c22c653b8ba0d79689393be3754f1029"),
+        ("mobile", "fea5ecc2e2df484bc0250bc0c94a02d51fec4418c4600c808c5dc8d1c3346fcb"),
+    ],
+)
+def test_platform_indicators_paths(platform, digest):
+    icon = PLATFORM_ICONS[platform]
+    assert icon.view_box == "0 0 24 24"
+    assert len(icon.paths) == 1
+    assert hashlib.sha256(icon.paths[0].d.encode()).hexdigest() == digest
 
 
 @pytest.mark.parametrize("platform", sorted(PLATFORM_ICONS))

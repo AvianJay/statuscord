@@ -36,9 +36,16 @@ body.sc-page {
 .sc-share a:hover { text-decoration: underline; }
 .sc-share span { color: #9a9ca5; font-size: 12px; }
 
-.sc-legal { width: 100%; max-width: 760px; margin: 0 auto; padding: 20px 24px 28px; box-sizing: border-box; color: #8d8f98; font-size: 12px; line-height: 1.55; text-align: center; }
-.sc-legal p { margin: 0; }
-.sc-legal strong { color: #c4c6cd; }
+.sc-legal, .sc-legal nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 16px; }
+.sc-legal { padding: 16px 16px 24px; color: #a5a7b1; font-size: 13px; }
+.sc-legal a { padding: 6px 0; color: #c4c6cd; text-decoration: none; }
+.sc-legal a:first-child { color: #fff; font-weight: 700; }
+.sc-legal a:hover, .sc-legal a:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+
+.sc-page .sc-info { margin-top: 32px; max-width: 720px; color: #c9cbd2; line-height: 1.65; }
+.sc-info h2 { margin: 24px 0 6px; color: #fff; font-size: 19px; }
+.sc-info p { margin: 0 0 10px; }
+.sc-info a { color: #9ac1ff; text-underline-offset: 3px; }
 
 .sc-hero { width: 100%; max-width: 760px; margin: 56px auto 32px; padding: 0 24px; box-sizing: border-box; flex: 1 0 auto; }
 .sc-hero h1 { margin: 0 0 16px; color: #fff; font-size: clamp(40px, 7vw, 64px); line-height: 1.04; letter-spacing: -.03em; font-weight: 800; }
