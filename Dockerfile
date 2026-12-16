@@ -56,7 +56,9 @@ FROM runtime AS full
 COPY --from=deps-png /opt/venv /opt/venv
 USER root
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright STATUSCORD_PNG_BACKEND=chromium
-RUN /opt/venv/bin/python -m playwright install --with-deps chromium \
+# libatomic1: Playwright's bundled Node needs it on arm64 and the slim base image lacks it.
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+ && /opt/venv/bin/python -m playwright install --with-deps chromium \
  && apt-get update && apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji \
  && rm -rf /var/lib/apt/lists/* && chmod -R a+rX /opt/playwright
 USER statuscord
