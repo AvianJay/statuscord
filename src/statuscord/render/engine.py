@@ -373,6 +373,7 @@ class RenderEngine:
             "name_style": name_style,
             "name_gradient": name_gradient,
             "static": static,
+            "full": full and not static,
             "animate": opts.animate,
             "header_mode": header_mode,
             "has_header": has_header,

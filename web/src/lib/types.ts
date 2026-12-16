@@ -109,6 +109,8 @@ export interface MeUser {
 }
 
 export interface Me {
+	profile_import: DiscordImport | null;
+	component_layout: ComponentLayout;
 	user: MeUser;
 	public: boolean;
 	consented_at: string | null;
@@ -133,3 +135,37 @@ export interface Me {
 }
 
 export type PreviewFormat = 'html' | 'svg';
+
+export interface DiscordImport {
+	version: 1;
+	user_id: string;
+	[field: string]: unknown;
+}
+
+export interface ComponentLayout {
+	version: 1;
+	modules: string[];
+	avatar: boolean;
+	accent_color: number | null;
+	max_badges: number;
+	max_activities: number;
+	badges: string[] | null;
+	activities: string[] | null;
+	markdown: string;
+	profile_links: boolean;
+	links: { label: string; url: string; emoji: string | null }[];
+}
+
+export type EmbedBlock =
+	| { type: 12; items: { media: { url: string } }[] }
+	| { type: 9; components: { content: string }[]; accessory: { media: { url: string } } }
+	| { type: 10; content: string }
+	| { type: 1; components: { label: string; url: string; emoji?: { name: string } }[] };
+
+export interface ComponentPreview {
+	layout: ComponentLayout;
+	payload: { component: { accent_color?: number; components: EmbedBlock[] } } | null;
+	budget: { bytes: number; components: number; media: number; text: number; omitted: string[]; reduced: string[] };
+	badges: WidgetInfo[];
+	activities: WidgetInfo[];
+}

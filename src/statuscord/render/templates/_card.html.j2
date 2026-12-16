@@ -154,6 +154,16 @@
 <div class="sc-body">
 {%- if o.has_header and o.header_mode == "banner" %}{{ names() }}{% endif -%}
 {%- for w in o.sections %}{{ section(w) }}{% endfor -%}
+{%- if o.full and vm.profile_notes -%}
+<details class="sc-section sc-details"><summary>More about {{ vm.display_name }} · user-provided</summary>
+{%- for note in vm.profile_notes %}<div>{{ note }}</div>{% endfor -%}
+</details>
+{%- endif -%}
+{%- if o.full and "badges" in o.sections and vm.badges|length > o.max_badges -%}
+<details class="sc-section sc-details"><summary>All {{ vm.badges|length }} badges</summary>
+{%- for badge in vm.badges %}<div title="{{ badge.title }}">{{ badge.name }}{% if badge.marker %} · {{ badge.marker }}{% endif %}</div>{% endfor -%}
+</details>
+{%- endif -%}
 </div>
 </div></div>
 {%- endmacro -%}

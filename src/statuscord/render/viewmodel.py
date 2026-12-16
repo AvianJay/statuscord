@@ -220,6 +220,7 @@ class CardVM:
     spotify: SpotifyVM | None
     presence_known: bool
     now_ms: int
+    profile_notes: list[str] = field(default_factory=list)
     raw: dict[str, Any] = field(default_factory=dict)
 
     # ------------------------------------------------------------------ helpers
@@ -265,7 +266,7 @@ class CardVM:
             urls.append(self.nameplate.static_url)
         if self.server_tag:
             urls.append(self.server_tag.badge_url)
-        urls.extend(b.icon_url for b in self.badges)
+        urls.extend(b.icon_url for b in self.badges[:24])  # do not fetch off-card badge art
         if self.custom_status and self.custom_status.emoji:
             urls.append(self.custom_status.emoji.url)
         for a in self.activities:
@@ -301,8 +302,21 @@ def _badge_vm(badge: Any) -> BadgeVM:
         title = f"{name} — {OAUTH_NOTE}"
     else:
         title = name
+    if badge.reported is not None:
+        detail = badge.reported
+        fields = [clean(detail.description, 200)]
+        for label, value in (
+            ("Tier", detail.tier),
+            ("Rarity", detail.rarity),
+            ("Unlocked", detail.unlocked_at),
+            ("Since", detail.since),
+        ):
+            if value is not None:
+                fields.append(f"{label}: {clean(value, 64)}")
+        if any(fields):
+            title += " · User-provided: " + " · ".join(filter(None, fields))
     return BadgeVM(
-        id=clean(badge.id, 64),
+        id=clean(badge.id, 96),
         name=name,
         title=title,
         icon_url=_image_url(badge.icon_url),
@@ -490,6 +504,23 @@ def build_view(snapshot: UserSnapshot, *, now_ms: int | None = None) -> CardVM:
             track_url=https_url(sp.track_url),
         )
 
+    notes = [f"{a.type} · {a.name}" for a in profile.connected_accounts]
+    for name, item in (("Nitro", profile.nitro), ("Boost", profile.boost)):
+        if item:
+            details = [
+                f"{label} {value}"
+                for label, value in (
+                    ("since", item.since[:10] if item.since else None),
+                    ("tier", item.tier),
+                    ("unlocked", item.unlocked_at[:10] if item.unlocked_at else None),
+                )
+                if value is not None
+            ]
+            if details:
+                notes.append(f"{name} · " + " · ".join(details))
+    if profile.sources.get("cosmetics") == "user":
+        notes.extend(f"{c.type} · {c.id or c.asset or c.sku_id}" for c in profile.cosmetics)
+
     return CardVM(
         user_id=snapshot.user_id,
         display_name=clean(profile.display_name, 64) or clean(profile.username, 64) or snapshot.user_id,
@@ -506,7 +537,7 @@ def build_view(snapshot: UserSnapshot, *, now_ms: int | None = None) -> CardVM:
         decoration=decoration,
         nameplate=nameplate,
         server_tag=server_tag,
-        badges=[_badge_vm(b) for b in profile.badges[:24]],
+        badges=[_badge_vm(b) for b in profile.badges],
         bio=clean(profile.bio, 1000, multiline=True),
         links=links,
         member_since=format_date(profile.created_at),
@@ -520,4 +551,5 @@ def build_view(snapshot: UserSnapshot, *, now_ms: int | None = None) -> CardVM:
         spotify=spotify,
         presence_known=snapshot.presence_known,
         now_ms=now_ms,
+        profile_notes=[clean(n, 320) for n in notes],
     )

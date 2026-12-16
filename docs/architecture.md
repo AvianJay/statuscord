@@ -130,7 +130,7 @@ username changes. See [`api.md`](api.md) for payloads.
   guild members who have not opted in is dropped on arrival (`PresenceCollector.handle_presence`). Joining the
   home server never authorizes tracking.
 * **Revocation & deletion.** Turning publication off purges in-memory presence immediately and sends one final
-  offline update to live WebSocket subscribers. Account deletion removes every row (users, kv, api keys,
+  offline update to live WebSocket subscribers. Account deletion removes every row (users, profile extras, kv, api keys,
   sessions). Presence history is never stored; the SQL database never contains presence.
 * **Per-field visibility** for status, platforms, custom status, activities, activity details, timestamps,
   Spotify, specific applications/names, banner, decoration, nameplate, server tag, badges, bio, pronouns,
@@ -168,15 +168,15 @@ the data themselves (always labelled as user-provided).
 | Presence | `spotify:` / `twitch:` / `youtube:` image keys | E (client behaviour) | resolved; unknown keys dropped |
 | Profile | username, global name, avatar (animated), banner, accent color, public flags, avatar decoration, nameplate, server tag | C | from bot `GET /users/{id}` + gateway |
 | Profile | `display_name_styles`, decoration/nameplate `expires_at` | E | passed through when present |
-| Profile | bio, pronouns, theme colors, profile effects | U | user-provided fields in Statuscord, labelled |
+| Profile | bio, pronouns, theme colors, profile effects | U | [optional user-provided import](profile-import.md) or manual edits; no effect code |
 | Badges | `public_flags` badges (Staff, Partner, HypeSquad, Bug Hunter, Early Supporter, Verified Dev, Mod Alumni, Active Dev) | C | verified badges |
 | Badges | Nitro (`premium_type`) | C but returns 0 without partner-only `identify.premium` | effectively unavailable; code path kept |
-| Badges | Nitro tenure, boosting, quests, orbs, gifting, game time/variety, streaming | U | self-declared only, marked unverified |
+| Badges | Nitro tenure, boosting, quests, orbs, gifting, game time/variety, streaming | U | self-declared or imported, marked unverified |
 | Badges | account age | U as badge; creation date C (snowflake) | optional *derived* badge, labelled |
 | CDN | avatar, banner, decoration, guild tag badge (`guild-tag-badges/`), emoji, app assets | C | used |
 | CDN | `badge-icons/{hash}`, nameplate `assets/collectibles/…`, `clan-badges/`, decoration `passthrough` | E | used with fallbacks; hashes verified 2026-12-16 |
 | OAuth2 | `identify`, `guilds.join` (bot in guild + Create Invite), PKCE S256 | C | identify always; guilds.join only on explicit request |
-| OAuth2 | `connections` (own linked accounts) | C | roadmap (opt-in display) |
+| OAuth2 | `connections` (own linked accounts) | C | no extra scope requested; user-reported connections supported |
 | OAuth2 | `activities.read` | U | — |
 | Link previews | Open Graph / Twitter / oEmbed unfurling | C | always emitted (required fallback) |
 | Link previews | **Component Embeds** (`discord:component-embed`, ≤ 3,000 bytes, ≤ 40 components) | C, young ("subject to change"), ~30 min cache | inline payload built from the same snapshot, degraded to fit |
@@ -191,7 +191,7 @@ the data themselves (always labelled as user-provided).
 |---|---|---|
 | Backend | Python 3.12+, FastAPI, Pydantic v2 | One language for collector, API and renderers; strong typing for the shared model. |
 | Gateway | discord.py ≥ 2.6 as transport + raw dispatch tap | Battle-tested connection management; raw payloads preserve fields discord.py does not model (`vr`, `embedded`, new activity fields). |
-| Storage | SQLite (aiosqlite, WAL) via SQLAlchemy 2 | Zero-ops default; any async SQLAlchemy URL works (e.g. PostgreSQL). Schema is created on start; add Alembic before the first schema change in production. |
+| Storage | SQLite (aiosqlite, WAL) via SQLAlchemy 2 | Zero-ops default; any async SQLAlchemy URL works (e.g. PostgreSQL). Startup creates missing tables including `profile_extras`; existing tables are not altered. |
 | Real-time state | In-process by default; Redis/Valkey when API and collector run separately | No infrastructure unless scaling requires it. |
 | Rendering | Jinja2 HTML/CSS as the single card implementation; SVG = same HTML in `<foreignObject>` with inlined images; PNG = headless Chromium (optional) | One layout source → consistent output; Chromium only in the `full` image. |
 | Frontend | SvelteKit SPA (adapter-static) served by FastAPI | No Node server in production; public pages stay server-rendered for crawlers. |

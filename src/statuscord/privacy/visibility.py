@@ -125,6 +125,8 @@ def filter_profile(profile: Profile, vis: Visibility) -> Profile:
     if not vis.badges:
         update["badges"] = []
         update["public_flags"] = 0
+        update["nitro"] = None
+        update["boost"] = None
         raw_drop.append("public_flags")
     if not vis.bio:
         update["bio"] = None
@@ -132,6 +134,12 @@ def filter_profile(profile: Profile, vis: Visibility) -> Profile:
         update["pronouns"] = None
     if not vis.links:
         update["links"] = []
+        update["connected_accounts"] = []
+    # Conservative group gate: unknown cosmetic kinds cannot bypass a hidden decoration.
+    if not (vis.avatar_decoration and vis.nameplate):
+        update["cosmetics"] = []
+        if "collectibles" not in raw_drop:
+            raw_drop.append("collectibles")
     if not update:
         return profile
     update["sources"] = {k: v for k, v in profile.sources.items() if k not in update}

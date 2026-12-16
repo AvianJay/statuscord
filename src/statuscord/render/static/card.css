@@ -412,3 +412,6 @@
 }
 .sc-no-anim .sc-anim { display: none !important; }
 .sc-no-anim .sc-still { display: block !important; }
+
+.sc-details summary { cursor: pointer; font-weight: 650; }
+.sc-details div { margin-top: .45rem; }

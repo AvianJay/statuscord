@@ -42,3 +42,15 @@ against real Discord services and must be verified with a real application befor
 
 ## Docker
 - [ ] `docker build` for `slim` and `full` targets; `docker compose up`; health check turns healthy.
+
+## Profile importer and layout
+
+- [ ] With your own matching test account, verify the optional Web exporter, clipboard contents and
+      no outbound export. Compare displayed badges with earned, non-displayed directory entries and
+      check unavailable data is omitted. Verify stock Web separately from any named store adapter.
+- [ ] Approve only selected fields; compare the private preview with an opted-in public page, JSON,
+      SVG and PNG. Check visibility changes and deletion. Do not attach raw Discord responses to issues.
+- [ ] Use the [official debugger](https://discord.com/developers/embeds) on a **public test URL** for
+      this revision. Localhost or a private draft is not a valid crawler test. Confirm banner/thumbnail
+      loading, a Unicode link button, and an application-registered badge and platform emoji. Compare
+      the same account with app emoji disabled and a fresh query string. Capture pass/fail per client.

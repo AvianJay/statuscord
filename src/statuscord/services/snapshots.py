@@ -37,14 +37,22 @@ class SnapshotService:
         stored = await self.store.get(record.id)
         presence = stored or Presence.offline()
         kv = await self.repo.kv_all(record.id)
+        layout = record.embed_layout
         if apply_privacy:
             vis = record.visibility
             profile = filter_profile(profile, vis)
             presence = filter_presence(presence, vis)
             kv = filter_kv(kv, vis)
+            layout = layout.model_copy(
+                update={
+                    "links": layout.links if vis.links else [],
+                    "markdown": layout.markdown if vis.bio else "",
+                }
+            )
         return UserSnapshot(
             user_id=record.id,
             profile=profile,
+            embed_layout=layout,
             presence=presence,
             kv=kv,
             slug=record.slug,

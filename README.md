@@ -17,6 +17,9 @@ previews and native Discord **Component Embeds** (Components V2 link previews).
   Lanyard clients; native endpoints expose a richer normalized model.
 - **Profiles** — avatar (animated), banner, accent color, avatar decorations, nameplates, server tags, verified
   badges from `public_flags`, plus user-provided bio, pronouns, theme colors and links (clearly labelled).
+- **[Profile builder](docs/dashboard.md#profile-builder-discord-link-previews)** — reorder Discord preview
+  modules and badges, choose activities and buttons, and check the live payload budget. Optional
+  [self-import](docs/profile-import.md) adds user-reported details without changing publication.
 - **Rendering** — one normalized snapshot feeds HTML pages, live iframes, SVG/PNG cards, badges, widgets,
   Open Graph, oEmbed and Discord Component Embeds. Themes are declarative token sets.
 - **Privacy first** — explicit, recorded opt-in; joining the server never publishes anything; per-field

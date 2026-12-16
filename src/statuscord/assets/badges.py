@@ -17,6 +17,7 @@ from functools import lru_cache
 from importlib import resources
 from typing import Any
 
+from ..models.customization import BadgeClaim
 from ..models.profile import Badge, BadgeSource
 
 # Display order, roughly following Discord's profile ordering.
@@ -33,6 +34,7 @@ class BadgeDef:
     name: str
     icon_url: str | None
     family: str | None = None
+    icon_hash: str | None = None
     bit: int | None = None
     threshold: int | None = None
     unit: str | None = None
@@ -41,6 +43,8 @@ class BadgeDef:
 class BadgeCatalog:
     def __init__(self, data: dict[str, Any]) -> None:
         template = data.get("icon_url_template", "https://cdn.discordapp.com/badge-icons/{hash}.png")
+
+        self.icon_template = template
 
         def icon(h: str | None) -> str | None:
             return template.format(hash=h) if h else None
@@ -52,10 +56,14 @@ class BadgeCatalog:
                 name=entry["name"],
                 icon_url=icon(entry.get("icon_hash")),
                 bit=int(entry["bit"]),
+                icon_hash=entry.get("icon_hash"),
             )
         p = data.get("premium") or {}
         self.premium_def = BadgeDef(
-            id=p.get("id", "premium"), name=p.get("name", "Nitro"), icon_url=icon(p.get("icon_hash"))
+            id=p.get("id", "premium"),
+            name=p.get("name", "Nitro"),
+            icon_url=icon(p.get("icon_hash")),
+            icon_hash=p.get("icon_hash"),
         )
         self.declarable: dict[str, BadgeDef] = {}
         for entry in data.get("declarable", []):
@@ -64,6 +72,7 @@ class BadgeCatalog:
                 name=entry["name"],
                 icon_url=icon(entry.get("icon_hash")),
                 family=entry.get("family"),
+                icon_hash=entry.get("icon_hash"),
                 threshold=entry.get("threshold"),
                 unit=entry.get("unit"),
             )
@@ -98,6 +107,7 @@ class BadgeCatalog:
                 id=d.id,
                 name=d.name,
                 icon_url=d.icon_url,
+                icon_hash=d.icon_hash,
                 source=BadgeSource.DISCORD_PUBLIC_FLAGS,
                 verified=True,
             )
@@ -115,6 +125,7 @@ class BadgeCatalog:
             id=d.id,
             name=d.name,
             icon_url=d.icon_url,
+            icon_hash=d.icon_hash,
             source=BadgeSource.DISCORD_OAUTH,
             verified=True,
             description="Verified through Discord login; may be out of date.",
@@ -151,12 +162,36 @@ class BadgeCatalog:
                     id=d.id,
                     name=d.name,
                     icon_url=d.icon_url,
+                    icon_hash=d.icon_hash,
                     source=BadgeSource.USER_DECLARED,
                     verified=False,
                     description="Self-declared by the user; not verified by Discord.",
                 )
             )
         return badges
+
+    def with_claims(self, badges: list[Badge], claims: list[BadgeClaim]) -> list[Badge]:
+        """Merge extensions by id. A user claim can never overwrite verified fields."""
+        known = {b.id: b for b in badges}
+        for item in claims:
+            if item.id in known:
+                known[item.id] = known[item.id].model_copy(update={"reported": item})
+                continue
+            catalog = self.declarable.get(item.id)
+            known[item.id] = Badge(
+                id=item.id,
+                name=item.name or (catalog.name if catalog else item.id),
+                description=item.description,
+                icon_hash=item.icon or (catalog.icon_hash if catalog else None),
+                icon_url=self.icon_template.format(hash=item.icon)
+                if item.icon
+                else (catalog.icon_url if catalog else None),
+                source=BadgeSource.USER_DECLARED,
+                verified=False,
+                tier=str(item.tier) if item.tier is not None else None,
+                reported=item,
+            )
+        return list(known.values())
 
     def declarable_options(self) -> list[dict[str, Any]]:
         return [

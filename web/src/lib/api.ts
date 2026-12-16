@@ -3,6 +3,9 @@
 
 import type {
 	CardConfig,
+	ComponentLayout,
+	ComponentPreview,
+	DiscordImport,
 	Links,
 	Me,
 	PreviewFormat,
@@ -108,6 +111,11 @@ export const api = {
 		json<void>('PUT', '/api/me/publication', { public: pub, acknowledge }),
 	putVisibility: (v: Visibility) => json<Visibility>('PUT', '/api/me/visibility', v),
 	putProfile: (p: ProfileOverrides) => json<ProfileOverrides>('PUT', '/api/me/profile', p),
+	putImport: (value: DiscordImport) => json<DiscordImport>('PUT', '/api/me/profile-import', value),
+	deleteImport: () => json<void>('DELETE', '/api/me/profile-import'),
+	putLayout: (value: ComponentLayout) => json<ComponentLayout>('PUT', '/api/me/component-layout', value),
+	componentPreview: (value: unknown, signal?: AbortSignal) =>
+		json<ComponentPreview>('POST', '/api/me/component-preview', value, { signal }),
 	putCard: (c: CardConfig) => json<CardConfig>('PUT', '/api/me/card', c),
 	putSlug: (slug: string | null) =>
 		json<{ slug: string | null; links: Links }>('PUT', '/api/me/slug', { slug }),

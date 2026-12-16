@@ -288,3 +288,23 @@ def test_no_delete_or_modify_code_path() -> None:
         "modify_application_emoji",
     ):
         assert forbidden not in source
+
+
+def test_operator_badge_opt_in(tmp_path, run_cli, fake_discord, registry_file):
+    from statuscord.assets.emoji import badge_emoji_name, canonical_emoji_specs
+    from statuscord.cli.raster import render_emoji_png
+
+    path = tmp_path / "custom.png"
+    path.write_bytes(render_emoji_png(canonical_emoji_specs()[0]).png)
+    args = ["assets", "emoji", "sync", "--badge", "xp:three=" + str(path)]
+    assert run_cli(*args).code != 0
+    assert not fake_discord.requests
+    assert run_cli(*args, "--confirm-rights").code == 0
+    assert not fake_discord.uploads
+    assert run_cli(*args, "--confirm-rights", "--apply").code == 0
+    name = badge_emoji_name("xp:three")
+    assert [x["name"] for x in fake_discord.uploads] == [name]
+    assert _registry(registry_file).get(name)
+    result = run_cli("assets", "emoji", "import", "--badge", "xp:other=" + OTHER_ID)
+    assert result.code == 0
+    assert _registry(registry_file).get(badge_emoji_name("xp:other")).id == OTHER_ID

@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import json
+from dataclasses import replace
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 
+from ..discord.components import activity_options
+from ..models.customization import MAX_IMPORT, MAX_LAYOUT, EmbedLayout, ProfileImport
 from ..models.settings import CONSENT_VERSION, CardConfig, ProfileOverrides, Visibility, validate_slug
 from ..presence.bus import Event, EventType
 from ..runtime import Runtime
 from ..storage.repo import RepoError
 from .deps import SESSION_COOKIE, ApiError, RateLimit, SessionUser, get_runtime, require_csrf, require_session
 from .lanyard import success
+from .linkpreview import component_embed_payload
 
 router = APIRouter(prefix="/api/me", tags=["dashboard"], dependencies=[Depends(RateLimit("dashboard"))])
 
@@ -54,6 +59,10 @@ async def _me_payload(rt: Runtime, user: SessionUser) -> dict[str, Any]:
         "visibility": record.visibility.model_dump(mode="json"),
         "profile": record.overrides.model_dump(mode="json"),
         "card": record.card.model_dump(mode="json"),
+        "profile_import": record.imported.model_dump(mode="json", exclude_defaults=True)
+        if record.imported
+        else None,
+        "component_layout": record.embed_layout.model_dump(mode="json"),
         "api_key_prefix": await rt.repo.api_key_prefix(record.id),
         "presence_observed": (await rt.store.get(record.id)) is not None,
         "home_guild_invite": rt.settings.discord_invite_url,
@@ -129,6 +138,121 @@ async def put_profile(
     return JSONResponse(success(overrides.model_dump(mode="json")))
 
 
+def _unique(items: list[tuple[str, Any]]) -> dict[str, Any]:
+    value = dict(items)
+    if len(value) != len(items):
+        raise ValueError("duplicate keys")
+    return value
+
+
+async def _limited_json(request: Request, limit: int) -> dict[str, Any]:
+    """Bound input *before* decoding, including chunked transfers. Never echo the body."""
+    if request.headers.get("content-type", "").partition(";")[0].lower().strip() != "application/json":
+        raise ApiError(415, "invalid_format", "Expected application/json.")
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > limit:
+            raise ApiError(413, "too_large", f"Input exceeds {limit // 1024} KiB.")
+        raw.extend(chunk)
+    try:
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
+        if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1:
+            raise ValueError
+    except (ValueError, RecursionError) as exc:
+        raise ApiError(400, "invalid_format", "Expected a version 1 JSON object.") from exc
+    return data
+
+
+def _private(result: Any) -> JSONResponse:
+    return JSONResponse(success(result), headers={"Cache-Control": "no-store"})
+
+
+@router.put("/profile-import")
+async def put_import(
+    request: Request, user: SessionUser = Depends(require_csrf), rt: Runtime = Depends(get_runtime)
+) -> JSONResponse:
+    """Only selected fields are submitted, never the original Discord response."""
+    raw = await _limited_json(request, MAX_IMPORT)
+    if raw.get("user_id") != user.record.id:
+        raise ApiError(400, "wrong_account", "The export must belong to your signed-in Discord account.")
+    try:
+        imported = ProfileImport.model_validate(raw)
+    except (ValidationError, RecursionError) as exc:
+        raise ApiError(
+            400, "invalid_import", "Invalid profile fields. Review your export and try again."
+        ) from exc
+    saved = imported.model_dump(mode="json", exclude_defaults=True)
+    if not set(saved) - {"version", "user_id"}:
+        raise ApiError(400, "empty_import", "Select at least one field to share.")
+    await rt.repo.save_extra(user.record.id, imported)
+    await rt.bus.publish(Event(EventType.PROFILE, user.record.id))
+    return _private(saved)
+
+
+@router.delete("/profile-import")
+async def delete_import(
+    user: SessionUser = Depends(require_csrf), rt: Runtime = Depends(get_runtime)
+) -> JSONResponse:
+    await rt.repo.save_extra(user.record.id, None)
+    await rt.bus.publish(Event(EventType.PROFILE, user.record.id))
+    return _private(None)
+
+
+async def _layout(request: Request) -> EmbedLayout:
+    try:
+        return EmbedLayout.model_validate(await _limited_json(request, MAX_LAYOUT))
+    except (ValidationError, RecursionError) as exc:
+        # Do not reflect values or arbitrary keys from an imported file.
+        first = (
+            exc.errors(include_input=False, include_url=False)[0] if isinstance(exc, ValidationError) else {}
+        )
+        location = next(iter(first.get("loc", ())), "")
+        field = location if location in EmbedLayout.model_fields else "layout"
+        raise ApiError(400, "invalid_layout", f"Check the {field} settings in your layout.") from exc
+
+
+@router.put("/component-layout")
+async def put_layout(
+    request: Request, user: SessionUser = Depends(require_csrf), rt: Runtime = Depends(get_runtime)
+) -> JSONResponse:
+    layout = await _layout(request)
+    await rt.repo.save_extra(user.record.id, layout)
+    await rt.bus.publish(Event(EventType.PROFILE, user.record.id))
+    return _private(layout.model_dump(mode="json"))
+
+
+@router.post("/component-preview")
+async def preview_layout(
+    request: Request, user: SessionUser = Depends(require_csrf), rt: Runtime = Depends(get_runtime)
+) -> JSONResponse:
+    """Run the exact public renderer on a private draft. Do not publish or save."""
+    layout = await _layout(request)
+    snapshot = await rt.snapshots.build(replace(user.record, embed_layout=layout))
+    budget: dict[str, Any] = {}
+    payload = component_embed_payload(rt, snapshot, diagnostics=budget)
+    options = {key: name for key, name, _ in activity_options(snapshot.presence)}
+    return _private(
+        {
+            "layout": layout.model_dump(mode="json"),
+            "payload": payload,
+            "budget": budget,
+            "badges": [
+                {
+                    "id": b.id,
+                    "name": b.name,
+                    "description": "Verified"
+                    if b.verified
+                    else "Calculated"
+                    if b.source == "derived"
+                    else "User-provided",
+                }
+                for b in snapshot.profile.badges
+            ],
+            "activities": [{"id": k, "name": name, "description": ""} for k, name in options.items()],
+        }
+    )
+
+
 @router.put("/card")
 async def put_card(
     body: dict[str, Any], user: SessionUser = Depends(require_csrf), rt: Runtime = Depends(get_runtime)
@@ -198,6 +322,10 @@ async def export(
         "visibility": record.visibility.model_dump(mode="json"),
         "profile": record.overrides.model_dump(mode="json"),
         "card": record.card.model_dump(mode="json"),
+        "profile_import": record.imported.model_dump(mode="json", exclude_defaults=True)
+        if record.imported
+        else None,
+        "component_layout": record.embed_layout.model_dump(mode="json"),
         "discord_user_cache": record.discord_user,
         "premium_type": record.premium_type,
         "kv": await rt.repo.kv_all(record.id),

@@ -94,6 +94,68 @@ export const en = {
 			data: 'Your data'
 		}
 	},
+	importer: {
+		title: 'Profile import',
+		lead: 'Bring in extra badges, profile colors and more. Only the fields you pick are shared.',
+		method: 'Export from Discord Web',
+		how: 'Open your own profile on discord.com, then review this optional script before running it in DevTools. It copies JSON locally. Never paste a login token or a full API response.',
+		limits: 'Unofficial. Updates may break the exporter. Standard Web may expose only visible fields or none. Clients with compatible named stores can also request your own profile and badge directory.',
+		copy: 'Copy self-export script',
+		paste: 'Paste your version 1 export',
+		review: 'Review on this device',
+		select: 'Choose what to import',
+		warning: 'Saving replaces your previous import. Selected fields are user-provided and may appear immediately on a published profile. Profile edits take priority; removing an edit restores the imported value.',
+		visibility: 'Visibility: badges include Nitro and boost, links include accounts, and cosmetics need both nameplate and decoration. Theme colors are public styling.',
+		account: 'This export does not match your signed-in Discord account.',
+		invalid: 'Invalid or unsupported export. Only use the versioned, allowlisted profile JSON.',
+		oversize: 'That export exceeds 96 KiB.',
+		save: 'Import selected fields',
+		saved: 'Imported fields saved.',
+		savedFields: 'View saved import',
+		remove: 'Delete imported data',
+		removed: 'Import deleted. Your layout and other settings are unchanged.',
+		fields: {
+			bio: 'Bio', pronouns: 'Pronouns', theme_colors: 'Theme colors', badges: 'Badges',
+			nitro: 'Nitro history', boost: 'Boost history', cosmetics: 'Cosmetics',
+			connected_accounts: 'Connected accounts', links: 'Links'
+		}
+	},
+	builder: {
+		title: 'Profile builder',
+		lead: 'Design the preview people see when they share your profile link on Discord. Your card design and profile data stay separate.',
+		order: 'Module order',
+		priority: 'Move important modules up. When space runs out, identity gets first priority, then the rest in order.',
+		modules: {
+			banner: 'Banner', identity: 'Identity', platforms: 'Status & devices', badges: 'Badges', bio: 'Bio',
+			custom_status: 'Custom status', activities: 'Activities & Spotify', markdown: 'Custom text', links: 'Link buttons'
+		},
+		avatar: 'Show avatar with identity',
+		colors: 'Accent override',
+		choose: 'Choose and reorder',
+		all: 'Follow profile automatically',
+		maxBadges: 'Max badges',
+		maxActivities: 'Max activities',
+		empty: 'No matching entries right now. Save your profile or visibility changes first.',
+		links: 'Add up to four HTTPS links. The Discord button always comes first. Extra profile links fill remaining slots.',
+		profileLinks: 'Include visible profile links',
+		emoji: 'Emoji',
+		text: 'Custom Markdown',
+		textHelp: 'Bold, italics, headings and inline code. Hiding Bio also hides this text.',
+		preview: 'Live preview',
+		note: 'Uses saved visibility. Markdown, app emoji and spacing may look different in Discord.',
+		fallback: 'Nothing visible. Discord will use the standard Open Graph preview.',
+		count: '{bytes} / 3,000 bytes · {components} / 40 components · {media} / 10 gallery items',
+		reduced: 'Reduced to fit: {modules}',
+		omitted: 'Omitted to fit: {modules}',
+		refresh: 'Refresh presence',
+		save: 'Save link preview',
+		reset: 'Reset to defaults',
+		export: 'Export layout',
+		import: 'Import layout',
+		invalid: 'Choose a version 1 layout JSON file, up to 24 KiB.',
+		loading: 'Updating preview…',
+		review: 'Layout loaded. Review it before saving.'
+	},
 	publication: {
 		offTitle: 'Publishing is off',
 		onTitle: 'Publishing is on',
@@ -111,7 +173,7 @@ export const en = {
 			['Spotify', 'the song, artist, album and album art while you listen'],
 			[
 				'Profile',
-				'banner, avatar decoration, nameplate, server tag, badges, bio, pronouns and links'
+				'banner, cosmetics, server tag, badges, bio, pronouns, links, custom preview text and any extra profile fields you choose to import'
 			],
 			['Key-value data', 'anything you store through the API with your API key']
 		] as [string, string][],
@@ -160,13 +222,13 @@ export const en = {
 			activity_timestamps: ['Elapsed time', 'When an activity started or ends.'],
 			spotify: ['Spotify', 'Song, artist, album and album art.'],
 			banner: ['Banner', 'Your profile banner.'],
-			avatar_decoration: ['Avatar decoration', 'The frame around your avatar.'],
-			nameplate: ['Nameplate', 'The nameplate behind your name.'],
+			avatar_decoration: ['Avatar decoration', 'Avatar frame. Imported cosmetics also require Nameplate.'],
+			nameplate: ['Nameplate', 'Nameplate. Imported cosmetics also require Avatar decoration.'],
 			primary_guild: ['Server tag', 'The server tag next to your name.'],
-			badges: ['Badges', 'Discord badges and badges you declare.'],
-			bio: ['Bio', 'Your About me text.'],
+			badges: ['Badges', 'Includes shared Nitro and boost details.'],
+			bio: ['Bio', 'About me and custom preview text.'],
 			pronouns: ['Pronouns', 'Your pronouns.'],
-			links: ['Links', 'The links you add under Profile.'],
+			links: ['Links', 'Profile links, preview links and imported connected accounts.'],
 			kv: ['Key-value data', 'Values you store with your API key.']
 		} as Record<string, [string, string]>,
 		hiddenApps: 'Hidden applications',

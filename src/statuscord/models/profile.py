@@ -18,6 +18,7 @@ from typing import Any
 from pydantic import Field
 
 from .common import FieldSource, ImageRef, Model
+from .customization import Account, BadgeClaim, Cosmetic, Progress
 
 
 class DiscordUser(Model):
@@ -61,6 +62,9 @@ class Badge(Model):
     source: BadgeSource
     verified: bool
     tier: str | None = None
+    icon_hash: str | None = None
+    reported: BadgeClaim | None = None
+    """Optional user-reported details, never verified even when ownership is verified."""
 
 
 class AvatarDecoration(Model):
@@ -91,6 +95,7 @@ class PrimaryGuild(Model):
 
 
 class ProfileLink(Model):
+    emoji: str | None = None
     label: str
     url: str
 
@@ -123,6 +128,11 @@ class Profile(Model):
     theme_colors: list[int] | None = None
     """``[primary, accent]`` profile theme colours (``0xRRGGBB``)."""
     links: list[ProfileLink] = Field(default_factory=list)
+
+    nitro: Progress | None = None
+    boost: Progress | None = None
+    cosmetics: list[Cosmetic] = Field(default_factory=list)
+    connected_accounts: list[Account] = Field(default_factory=list)
 
     sources: dict[str, FieldSource] = Field(default_factory=dict)
 

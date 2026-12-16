@@ -1,6 +1,6 @@
 """Discord Components V2 renderer: bot messages and website *Component Embeds*.
 
-One Container builder serves two targets (docs/research/discord-component-embed.md):
+Shared block builders serve two targets (docs/research/discord-component-embed.md):
 
 * **Component Embed** (link preview for statuscord.com profile pages, official since 2026-10-05):
   ``{"component": <Container>}`` placed in the page as
@@ -18,16 +18,21 @@ times correct when viewed later. Per-platform indicators use Statuscord Applicat
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
+from ..assets.emoji import badge_emoji_name
 from ..models.common import utcnow
-from ..models.presence import PLATFORM_ORDER, Activity, ActivityType, Status
-from ..models.profile import BadgeSource
+from ..models.customization import safe_link, unicode_emoji
+from ..models.presence import PLATFORM_ORDER, Activity, ActivityType, Presence, Status
+from ..models.profile import Badge, BadgeSource
 from ..models.snapshot import UserSnapshot
+from ..render.text import clean
 
 IS_COMPONENTS_V2 = 1 << 15
 EPHEMERAL = 1 << 6
@@ -110,7 +115,7 @@ def _text(content: str) -> dict[str, Any]:
 
 
 def _thumbnail(url: str | None, description: str | None, opts: BuildOptions) -> dict[str, Any] | None:
-    if not url or not url.startswith("https://") or len(url) > 2048:
+    if not url or not _valid_image(url):
         return None
     thumb: dict[str, Any] = {"type": THUMBNAIL, "media": {"url": url}}
     if description and opts.alt_text:
@@ -160,20 +165,22 @@ def _activity_section(activity: Activity, opts: BuildOptions) -> dict[str, Any]:
     return _section(lines, _thumbnail(image.url if image else None, image.text if image else None, opts))
 
 
-def build_container(
-    snapshot: UserSnapshot,
-    *,
-    profile_url: str,
-    emojis: EmojiSource | None = None,
-    now: datetime | None = None,
-    opts: BuildOptions = BuildOptions(),
-) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Return ``(container, action_row)``."""
-    now = now or utcnow()
-    profile, presence = snapshot.profile, snapshot.presence
-    status = presence.status
+def _valid_image(url: object) -> bool:
+    if not isinstance(url, str) or len(url) > 2048:
+        return False
+    try:
+        safe_link(url)
+        path = urlsplit(url).path
+        # Spotify's HTTPS album art endpoint is extensionless.
+        return path.lower().endswith(EMBED_MEDIA_EXTENSIONS) or (
+            urlsplit(url).hostname == "i.scdn.co" and bool(re.fullmatch(r"/image/[a-fA-F0-9]+", path))
+        )
+    except ValueError:
+        return False
 
-    status_emoji = _emoji(emojis, opts, f"status_{status.value}", STATUS_FALLBACK[status])
+
+def _identity(snapshot: UserSnapshot) -> list[str]:
+    profile = snapshot.profile
     sub = f"@{escape_md(profile.username, 40)}"
     if profile.pronouns:
         sub += f" · {escape_md(profile.pronouns, 40)}"
@@ -181,6 +188,15 @@ def build_container(
         sub += f" · {escape_md(profile.primary_guild.tag, 8)}"
     header = [f"## {escape_md(profile.display_name, 64)}", f"-# {sub}"]
 
+    if profile.sources.get("display_name") == "user":
+        header[0] += " · user-set"
+    return header
+
+
+def _platforms(presence: Presence, emojis: EmojiSource | None, opts: BuildOptions) -> str:
+    status = presence.status
+
+    status_emoji = _emoji(emojis, opts, f"status_{status.value}", STATUS_FALLBACK[status])
     status_line = f"{status_emoji} **{STATUS_LABELS[status]}**"
     platforms = [p for p in PLATFORM_ORDER if p in presence.platforms]
     platforms += sorted(p for p in presence.platforms if p not in PLATFORM_ORDER)
@@ -192,8 +208,10 @@ def build_container(
             icon = _emoji(emojis, opts, f"{platform}_{pstatus.value}", STATUS_FALLBACK[pstatus])
             parts.append(f"{icon} {label}")
         status_line += " · " + " ".join(parts)
-    header.append(status_line)
+    return status_line
 
+
+def _custom_status(presence: Presence, opts: BuildOptions) -> str:
     cs = presence.custom_status
     if cs and (cs.text or cs.emoji) and opts.custom_status_len > 0:
         emoji_txt = ""
@@ -201,39 +219,76 @@ def build_container(
             # Arbitrary guild emoji are not guaranteed to render; show their name instead.
             emoji_txt = f":{escape_md(cs.emoji.name or 'emoji', 32)}: "
         elif cs.emoji and cs.emoji.name:
-            emoji_txt = cs.emoji.name[:16] + " "
-        header.append(f"> {emoji_txt}{escape_md(cs.text, opts.custom_status_len)}".rstrip())
+            emoji_txt = escape_md(cs.emoji.name, 16) + " "
+        return f"> {emoji_txt}{escape_md(cs.text, opts.custom_status_len)}".rstrip()
 
+    return ""
+
+
+def _badge_line(badges: list[Badge], emojis: EmojiSource | None, opts: BuildOptions) -> tuple[str, bool]:
     has_declared_badges = False
-    if profile.badges and opts.badges:
+    if badges and opts.badges:
         names = []
-        for badge in profile.badges[:6]:
-            name = escape_md(badge.name, 40)
+        for badge in badges:
+            name = _emoji(emojis, opts, badge_emoji_name(badge.id), escape_md(badge.name, 40))
             if badge.source == BadgeSource.DERIVED:
                 name += " (calculated)"
             elif badge.source == BadgeSource.USER_DECLARED or not badge.verified:
                 name += "\\*"
                 has_declared_badges = True
             names.append(name)
-        header.append("-# " + " · ".join(names))
+        return "-# " + " · ".join(names), has_declared_badges
 
-    avatar_url = profile.avatar.static_url or profile.avatar.url
-    body: list[dict[str, Any]] = [
-        _section(header, _thumbnail(avatar_url, f"Avatar of {profile.display_name}", opts))
-    ]
+    return "", False
 
-    blocks: list[dict[str, Any]] = []
+
+def _spotify(presence: Presence, opts: BuildOptions) -> dict[str, Any] | None:
     if presence.spotify and opts.spotify:
         sp = presence.spotify
         song = escape_md(sp.song, 100)
-        lines = ["**Listening to Spotify**", f"[{song}]({sp.track_url})" if sp.track_url and song else song]
+        lines = [
+            "**Listening to Spotify**",
+            f"[{song}]({sp.track_url})"
+            if sp.track_url
+            and song
+            and re.fullmatch(r"https://open\.spotify\.com/track/[A-Za-z0-9]+", sp.track_url)
+            else song,
+        ]
         if sp.artist:
             lines.append(f"by {escape_md(sp.artist, 100)}")
         if sp.album and opts.alt_text:
             lines.append(f"-# on {escape_md(sp.album, 80)}")
         if sp.timestamps and sp.timestamps.end:
             lines.append(f"-# ends {_ts(sp.timestamps.end)}")
-        blocks.append(_section(lines, _thumbnail(sp.album_art_url, sp.album, opts)))
+        return _section(lines, _thumbnail(sp.album_art_url, sp.album, opts))
+    return None
+
+
+def build_container(
+    snapshot: UserSnapshot,
+    *,
+    profile_url: str,
+    emojis: EmojiSource | None = None,
+    now: datetime | None = None,
+    opts: BuildOptions = BuildOptions(),
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return ``(container, action_row)``."""
+    now = now or utcnow()
+    profile, presence = snapshot.profile, snapshot.presence
+    header = [*_identity(snapshot), _platforms(presence, emojis, opts)]
+    if custom := _custom_status(presence, opts):
+        header.append(custom)
+    line, has_declared_badges = _badge_line(profile.badges[:6], emojis, opts)
+    if line:
+        header.append(line)
+    avatar_url = profile.avatar.static_url or profile.avatar.url
+    body: list[dict[str, Any]] = [
+        _section(header, _thumbnail(avatar_url, f"Avatar of {profile.display_name}", opts))
+    ]
+
+    blocks: list[dict[str, Any]] = []
+    if spotify := _spotify(presence, opts):
+        blocks.append(spotify)
     for activity in presence.rich_activities()[: max(0, opts.max_activities)]:
         blocks.append(_activity_section(activity, opts))
     if blocks:
@@ -325,6 +380,122 @@ def encode_inline(payload: dict[str, Any]) -> str:
     return text.replace("<!--", "\\u003c!--").replace("</", "<\\/")
 
 
+def activity_options(presence: Presence) -> list[tuple[str, str, Activity | None]]:
+    """Stable per-app selectors; names are hashed when there is no application ID."""
+    items: list[tuple[str, str, Activity | None]] = []
+    if presence.spotify:
+        items.append(("spotify", "Spotify", None))
+    for a in presence.rich_activities():
+        key = (
+            "app:" + a.application_id
+            if a.application_id
+            and a.application_id.isascii()
+            and a.application_id.isdigit()
+            and len(a.application_id) <= 21
+            else ("name:" + hashlib.sha256(f"{a.type}:{a.name}".encode()).hexdigest()[:24])
+        )
+        items.append((key, a.name, a))
+    return items
+
+
+def _markdown(text: str) -> str:
+    """Keep emphasis, headings and inline code; neutralize mentions, custom tags and masked links."""
+    text = clean(text, 1000, multiline=True).replace("\\", "\\\\")
+    return re.sub(r"([\[\]<>])", r"\\\1", text).replace("@", "@\u200b")
+
+
+def _embed_modules(
+    snapshot: UserSnapshot,
+    emojis: EmojiSource | None,
+    opts: BuildOptions,
+) -> dict[str, list[list[dict[str, Any]]]]:
+    """Per-module alternatives, from preferred to smallest. Never read an unfiltered record."""
+    layout = snapshot.embed_layout
+    p, presence = snapshot.profile, snapshot.presence
+    result: dict[str, list[list[dict[str, Any]]]] = {}
+    if p.banner and _valid_image(p.banner.url):
+        result["banner"] = [[{"type": MEDIA_GALLERY, "items": [{"media": {"url": p.banner.url}}]}]]
+
+    lines = _identity(snapshot)
+    avatar = _thumbnail(p.avatar.static_url or p.avatar.url, None, opts) if layout.avatar else None
+    result["identity"] = [[_section(lines, avatar)], [_section(lines, None)], [_text(lines[1])]]
+    if snapshot.presence_known or presence.platforms:
+        timestamp = presence.updated_at or snapshot.generated_at
+        stamp = _ts(int(timestamp.timestamp() * 1000))
+        result["platforms"] = [
+            [_text(_platforms(presence, emojis, opts) + f" · snapshot {stamp}")],
+            [_text(STATUS_LABELS[presence.status])],
+        ]
+
+    by_id = {item.id: item for item in p.badges}
+    selected = p.badges if layout.badges is None else [by_id[k] for k in layout.badges if k in by_id]
+    badges = selected[: layout.max_badges]
+    if badges:
+        result["badges"] = []
+        for stop in range(len(badges), 0, -1):
+            line, declared = _badge_line(badges[:stop], emojis, opts)
+            if declared:
+                line += " · \\* self-declared"
+            result["badges"].append([_text(line)])
+
+    if p.bio:
+        result["bio"] = [[_text(escape_md(p.bio, n))] for n in (400, 120, 40)]
+    if custom := _custom_status(presence, opts):
+        result["custom_status"] = [
+            [_text(custom)],
+            [_text(_custom_status(presence, replace(opts, custom_status_len=40)))],
+        ]
+
+    activities = activity_options(presence)
+    if layout.activities is not None:
+        activities = [a for key in layout.activities for a in activities if a[0] == key]
+    blocks = []
+    for _, _, activity in activities[: layout.max_activities]:
+        block = _spotify(presence, opts) if activity is None else _activity_section(activity, opts)
+        if block:
+            blocks.append(block)
+    if blocks:
+        result["activities"] = []
+        for stop in range(len(blocks), 0, -1):
+            result["activities"].append(blocks[:stop])
+            result["activities"].append(
+                [b["components"][0] if b["type"] == SECTION else b for b in blocks[:stop]]
+            )
+    if layout.markdown:
+        result["markdown"] = [[_text(_markdown(layout.markdown))]]
+
+    buttons: list[dict[str, Any]] = [
+        {
+            "type": BUTTON,
+            "style": BUTTON_LINK,
+            "label": "Discord",
+            "url": f"https://discord.com/users/{snapshot.user_id}",
+        }
+    ]
+    for link in [*layout.links, *(p.links if layout.profile_links else [])]:
+        if len(buttons) >= 5:
+            break
+        try:
+            safe_link(link.url)
+            if link.emoji:
+                unicode_emoji(link.emoji)
+        except ValueError:
+            continue
+        if not link.label.strip() or any(b["url"] == link.url for b in buttons):
+            continue
+        button: dict[str, Any] = {
+            "type": BUTTON,
+            "style": BUTTON_LINK,
+            "label": clean(link.label, 32),
+            "url": link.url,
+        }
+        if link.emoji:
+            button["emoji"] = {"name": link.emoji}
+        buttons.append(button)
+    result["links"] = [[{"type": ACTION_ROW, "components": buttons[:n]}] for n in range(len(buttons), 0, -1)]
+    return result
+
+
 def build_component_embed(
     snapshot: UserSnapshot,
     *,
@@ -333,65 +504,180 @@ def build_component_embed(
     now: datetime | None = None,
     app_emoji: bool = True,
     max_bytes: int = EMBED_MAX_BYTES,
+    diagnostics: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """Component-embed payload that fits ``max_bytes`` when inlined, or ``None`` (use Open Graph only)."""
-    base = BuildOptions(action_row_inside=True, app_emoji=app_emoji, max_activities=2)
-    for opts in _degrade(base):
-        container, _row = build_container(
-            snapshot, profile_url=profile_url, emojis=emojis, now=now, opts=opts
+    """Pack enabled modules greedily, reserving identity first but preserving display order.
+
+    profile_url and now are retained for existing callers. The default link now opens Discord.
+    """
+    layout = snapshot.embed_layout
+    variants = _embed_modules(snapshot, emojis, BuildOptions(app_emoji=app_emoji))
+    order = layout.modules
+    priority = sorted(order, key=lambda key: key != "identity")
+    color = layout.accent_color if layout.accent_color is not None else snapshot.profile.accent_color
+    admitted: dict[str, list[dict[str, Any]]] = {}
+    omitted: list[str] = []
+    reduced: list[str] = []
+    payload = None
+    for key in priority:
+        if key not in variants:
+            continue
+        for index, option in enumerate(variants[key]):
+            admitted[key] = option
+            blocks = [item for name in order for item in admitted.get(name, ())]
+            root: dict[str, Any] = {"type": CONTAINER, "components": blocks}
+            if color is not None:
+                root["accent_color"] = color & 0xFFFFFF
+            trial = {"component": root}
+            if len(encode_inline(trial).encode()) > max_bytes or validate_component_embed(trial):
+                continue
+            payload = trial
+            if index:
+                reduced.append(key)
+            break
+        else:
+            admitted.pop(key)
+            omitted.append(key)
+
+    if diagnostics is not None:
+        tree = [payload["component"]] if payload else []
+        diagnostics.update(
+            bytes=len(encode_inline(payload).encode()) if payload else 0,
+            components=count_components(tree),
+            media=sum(len(c["items"]) for c in _walk(tree) if c["type"] == MEDIA_GALLERY),
+            text=text_length(tree),
+            reduced=reduced,
+            omitted=omitted,
         )
-        payload = {"component": container}
-        if not validate_component_embed(payload) and len(encode_inline(payload).encode("utf-8")) <= max_bytes:
-            return payload
-    return None
+    return payload
 
 
 def validate_component_embed(payload: dict[str, Any]) -> list[str]:
-    """Check the documented component-embed rules. Returns a list of problems (empty = valid)."""
+    """Validate the supported subset of the official link-preview grammar, not message payloads."""
     errors: list[str] = []
-    if set(payload) != {"component"}:
-        errors.append("root must contain exactly one key: component")
-        return errors
+    if not isinstance(payload, dict) or set(payload) != {"component"}:
+        return ["root must contain exactly one key: component"]
     root = payload["component"]
     if not isinstance(root, dict) or root.get("type") != CONTAINER:
-        errors.append("root component must be a Container (17)")
-        return errors
-    gallery_items = 0
-    count = 0
-    for component in _walk([root]):
+        return ["root component must be a Container (17)"]
+    try:
+        if len(encode_inline(payload).encode()) > EMBED_MAX_BYTES:
+            errors.append("payload exceeds 3000 bytes")
+    except (ValueError, TypeError, RecursionError):
+        return ["invalid JSON"]
+    gallery_items = count = characters = 0
+
+    def check_media(item: Any, kind: str) -> None:
+        media = item.get("media") if isinstance(item, dict) else None
+        if not isinstance(media, dict) or set(media) != {"url"} or not _valid_image(media.get("url")):
+            errors.append(f"{kind} media must contain only an HTTPS image URL")
+        if isinstance(item, dict):
+            if set(item) - (
+                {"type", "media", "description"} if kind == "thumbnail" else {"media", "description"}
+            ):
+                errors.append(f"invalid {kind} item keys")
+            description = item.get("description", "")
+            if not isinstance(description, str) or len(description) > 1024:
+                errors.append("invalid media description")
+
+    keys = {
+        CONTAINER: {"type", "components", "accent_color"},
+        SECTION: {"type", "components", "accessory"},
+        THUMBNAIL: {"type", "media", "description"},
+        ACTION_ROW: {"type", "components"},
+        TEXT_DISPLAY: {"type", "content"},
+        BUTTON: EMBED_BUTTON_KEYS,
+        MEDIA_GALLERY: {"type", "items"},
+        SEPARATOR: {"type", "divider", "spacing"},
+    }
+
+    def visit(c: Any, allowed: set[int], depth: int = 0) -> None:
+        nonlocal gallery_items, count, characters
         count += 1
-        ctype = component.get("type")
-        if "id" in component:
+        if not isinstance(c, dict) or type(c.get("type")) is not int or depth > 3:
+            errors.append("invalid component or nesting depth")
+            return
+        kind = c["type"]
+        if set(c) - keys.get(kind, set()):
+            errors.append("unrecognized component keys")
+        if "id" in c:
             errors.append("component ids are not emitted (invalid ids break unfurling)")
-        if ctype not in EMBED_ALLOWED_TYPES:
-            errors.append(f"component type {ctype} is not allowed in embeds")
-        if ctype == CONTAINER and component is not root:
+        if kind == CONTAINER and depth:
             errors.append("containers cannot be nested")
-        if ctype == BUTTON:
-            if component.get("style") != BUTTON_LINK:
+        if kind not in allowed:
+            errors.append(f"component type {kind} not allowed here")
+            return
+        children = c.get("components")
+        if kind in (CONTAINER, SECTION, ACTION_ROW):
+            if not isinstance(children, list):
+                errors.append("components must be a list")
+                children = []
+            if kind == CONTAINER:
+                color = c.get("accent_color", 0)
+                if type(color) is not int or not 0 <= color <= 0xFFFFFF:
+                    errors.append("invalid accent")
+                if not children:
+                    errors.append("empty container")
+                child_types = {SECTION, TEXT_DISPLAY, ACTION_ROW, MEDIA_GALLERY, SEPARATOR}
+            elif kind == SECTION:
+                if not 1 <= len(children) <= 3:
+                    errors.append("sections need 1-3 text displays")
+                visit(c.get("accessory"), {THUMBNAIL, BUTTON}, depth + 1)
+                child_types = {TEXT_DISPLAY}
+            else:
+                if not 1 <= len(children) <= 5:
+                    errors.append("action rows hold 1-5 buttons")
+                child_types = {BUTTON}
+            for child in children:
+                visit(child, child_types, depth + 1)
+        elif "components" in c or "accessory" in c:
+            errors.append("leaf components may not contain children")
+        if kind == BUTTON:
+            if c.get("style") != BUTTON_LINK:
                 errors.append("only link buttons (style 5) are allowed")
-            extra = set(component) - EMBED_BUTTON_KEYS
-            if extra:
-                errors.append(f"button has disallowed keys: {sorted(extra)}")
-            if not component.get("label") and not component.get("emoji"):
-                errors.append("button needs a label or an emoji")
-            if len(component.get("label", "")) > 80 or len(component.get("url", "")) > 512:
-                errors.append("button label/url too long")
-        if ctype == THUMBNAIL:
-            media = component.get("media") or {}
-            url = media.get("url", "")
-            if set(media) != {"url"} or not url.startswith(("https://", "http://")) or len(url) > 2048:
-                errors.append("thumbnail media must be {url} with an http(s) URL <= 2048 chars")
-        if ctype == MEDIA_GALLERY:
-            gallery_items += len(component.get("items") or [])
-        if ctype == SECTION and not 1 <= len(component.get("components") or []) <= 3:
-            errors.append("sections need 1-3 text displays")
-        if ctype == ACTION_ROW and len(component.get("components") or []) > 5:
-            errors.append("action rows hold at most 5 buttons")
+            if set(c) - EMBED_BUTTON_KEYS:
+                errors.append("button has disallowed keys")
+            label, url = c.get("label", ""), c.get("url")
+            if not isinstance(label, str) or len(label) > 80 or not (label.strip() or c.get("emoji")):
+                errors.append("invalid button label")
+            try:
+                if not isinstance(url, str) or len(url) > 512:
+                    raise ValueError
+                safe_link(url)
+            except ValueError:
+                errors.append("invalid button URL")
+            if "emoji" in c:
+                em = c["emoji"]
+                try:
+                    if not isinstance(em, dict) or set(em) != {"name"} or not isinstance(em["name"], str):
+                        raise ValueError
+                    unicode_emoji(em["name"])
+                except ValueError:
+                    errors.append("unsupported button emoji")
+        elif kind == THUMBNAIL:
+            check_media(c, "thumbnail")
+        elif kind == MEDIA_GALLERY:
+            items = c.get("items")
+            if not isinstance(items, list) or not items:
+                errors.append("empty gallery")
+            else:
+                gallery_items += len(items)
+                for item in items:
+                    check_media(item, "gallery")
+        elif kind == TEXT_DISPLAY:
+            content = c.get("content")
+            if not isinstance(content, str) or not content.strip():
+                errors.append("empty text")
+            else:
+                characters += len(content)
+
+    visit(root, {CONTAINER})
     if count > MAX_COMPONENTS:
         errors.append(f"{count} components (max {MAX_COMPONENTS})")
     if gallery_items > 10:
         errors.append("more than 10 media gallery items")
+    if characters > MAX_TEXT_TOTAL:
+        errors.append("too much text")
     return errors
 
 

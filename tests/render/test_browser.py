@@ -106,3 +106,62 @@ def test_live_page_clears_card_on_revocation(page, render_client):
     page.goto(ORIGIN + "/@phin")
     page.get_by_text("This Statuscord profile is not public.").wait_for()
     assert page.locator(".sc-card, .sc-share").count() == 0
+
+
+@pytest.mark.skipif(not (WEB_BUILD / "200.html").is_file(), reason="Build the dashboard with npm run build")
+def test_dashboard_profile_import_and_link_layout(page, render_client, monkeypatch):
+    """Full compiled Svelte + FastAPI + SQLite flow; no Discord network."""
+    monkeypatch.setenv(BUILD_DIR_ENV, str(WEB_BUILD))
+    client, _ = render_client
+    errors = []
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    page.goto(ORIGIN + "/dashboard")
+    imports = page.locator("#import")
+    builder = page.locator("#builder")
+    preview = builder.get_by_role("article")
+    preview.wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), page.evaluate(
+        """[...document.querySelectorAll('.dashboard,.toc,.content,.block,.panel,.preview')]
+        .map(el => [el.id, el.classList[0], Math.round(el.getBoundingClientRect().width)])"""
+    )
+    raw = {
+        "version": 1,
+        "user_id": USER_ID,
+        "bio": "picked locally",
+        "pronouns": "not-picked",
+        "badges": [{"id": "future", "name": "Game award"}],
+    }
+    imports.get_by_label("Paste your version 1 export").fill(json.dumps(raw))
+    imports.get_by_text("Review on this device").click()
+    save = imports.get_by_role("button", name="Import selected fields")
+    assert save.is_disabled()
+    assert client.get("/api/me").json()["data"]["profile_import"] is None
+    imports.get_by_label("Bio", exact=True).check()
+    imports.get_by_label("Badges", exact=True).check()
+    save.click()
+    preview.get_by_text("picked locally", exact=True).wait_for()
+    assert "not-picked" not in preview.inner_text()
+    assert "pronouns" not in client.get("/api/me").json()["data"]["profile_import"]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.set_viewport_size({"width": 1280, "height": 900})
+    builder.get_by_label("Custom Markdown").fill("**Hello from the builder**")
+    preview.get_by_text("Hello from the builder").wait_for()
+    builder.get_by_label("Show avatar with identity").uncheck()
+    builder.get_by_label("Follow profile automatically").first.uncheck()
+    builder.locator('li[data-id="future"] button[data-action="up"]').click()
+    builder.locator('li[data-id="bio"] button[data-action="up"]').click()
+    builder.get_by_role("button", name="Save link preview").click()
+    builder.get_by_text("Saved", exact=True).wait_for()
+    settings = client.get("/api/me").json()["data"]["component_layout"]
+    assert settings["avatar"] is False
+    assert settings["modules"].index("bio") < settings["modules"].index("badges")
+    assert settings["badges"][-1] != "future"
+    page.reload()
+    preview.get_by_text("Hello from the builder").wait_for()
+    builder.get_by_role("button", name="Reset to defaults").click()
+    preview.get_by_text("Hello from the builder").wait_for(state="detached")
+    layout = {"name": "test.json", "mimeType": "application/json", "buffer": json.dumps(settings).encode()}
+    builder.locator("input[type=file]").set_input_files(layout)
+    preview.get_by_text("Hello from the builder").wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not errors

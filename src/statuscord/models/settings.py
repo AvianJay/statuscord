@@ -17,7 +17,7 @@ RESERVED_SLUGS = frozenset(
 )  # fmt: skip
 
 
-CONSENT_VERSION = "2026-12-16.2"
+CONSENT_VERSION = "2026-12-16.3"
 """Bump whenever the publication consent text shown in the dashboard changes."""
 
 

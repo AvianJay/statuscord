@@ -146,6 +146,10 @@ Writes require the `X-CSRF-Token` header from `GET /api/me`. See [`dashboard.md`
 | `PUT /api/me/publication` | `{"public": true, "acknowledge": true}` — explicit consent (records version) |
 | `PUT /api/me/visibility` | field visibility switches |
 | `PUT /api/me/profile` | user-provided profile fields (bio, pronouns, colors, links, self-declared badges) |
+| `PUT /api/me/profile-import` | replace selected, user-supplied fields for the signed-in account |
+| `DELETE /api/me/profile-import` | forget imported fields only |
+| `POST /api/me/component-preview` | private, non-persistent preview with budget diagnostics |
+| `PUT /api/me/component-layout` | replace Discord preview layout |
 | `PUT /api/me/card` | card/theme configuration |
 | `PUT /api/me/slug` | custom profile URL |
 | `POST`/`DELETE /api/me/api-key` | create (shown once) / revoke API key |
@@ -158,3 +162,49 @@ Writes require the `X-CSRF-Token` header from `GET /api/me`. See [`dashboard.md`
 Per client IP, sliding 60 s windows: API 120, KV 60, render 30, auth 20, dashboard 240 (configurable).
 Requests from Discord's unfurler (`Discordbot` user agent) use a separate 300/min budget. `429` responses carry
 `Retry-After`.
+
+### Profile import and link layout
+
+Dashboard writes and private previews require same-origin session + CSRF. Use `application/json`.
+Version 1 only, no extra or duplicate keys. `400` invalid data or mismatched account, `413` oversized,
+`415` wrong content type. `GET /api/me` and the account export include `profile_import` and
+`component_layout`. Both PUTs replace their section, not the other settings.
+
+`PUT /api/me/profile-import`, up to 96 KiB. Example with fictional data (use your own account ID):
+
+```json
+{
+  "version": 1, "user_id": "123456789012345678",
+  "pronouns": "they/them", "theme_colors": [2894892, 4442020],
+  "badges": [{"id":"future:demo","name":"Sample","tier":2,"progress":3,"target":5}],
+  "cosmetics": [{"type":"profile_effect","id":"example","sku_id":"123"}]
+}
+```
+
+All fields after the account ID are optional; include at least one. Bio ≤400 characters, pronouns ≤40,
+two 24-bit theme colors, ≤256 unique badges, ≤32 cosmetics, ≤32 connected accounts (`type` and `name`),
+≤8 links (`label`, HTTPS `url`, optional Unicode `emoji`). Badge `id` is required. Optional badge fields:
+`name`, `description`, `icon` (hash only), `rarity`, `category`, and the same progression fields as
+`nitro` and `boost`: `since`, `tier`, `unlocked_at`, `next_unlocked_at`, `progress`, `target`.
+Dates are ISO strings. Cosmetics require `type` and at least one of `id`, `sku_id` or `asset`.
+[Source, precedence and privacy](profile-import.md) · [validation models](../src/statuscord/models/customization.py).
+
+`PUT /api/me/component-layout` and `POST /api/me/component-preview` take the same payload, up to 24 KiB.
+`{"version":1}` resets to the default preset. Example:
+
+```json
+{
+  "version": 1,
+  "modules": ["banner","identity","platforms","badges","bio","custom_status","activities","markdown","links"],
+  "avatar": true, "accent_color": null, "max_badges": 6, "max_activities": 3,
+  "badges": null, "activities": null, "markdown": "**Hello**", "profile_links": true,
+  "links": [{"label":"Site","url":"https://example.org/","emoji":"🌱"}]
+}
+```
+
+Each enabled module appears once in order. Selection `null` follows the visible profile, `[]` selects
+none, otherwise provide ordered IDs from the preview's `badges` and `activities` options. Counts:
+0–32 badges and 0–10 activities. Up to 1,000 Markdown characters, four custom links. The preview returns
+`layout`, `payload` (null for Open Graph fallback), options and `budget` (serialized bytes, components,
+gallery items, text length and reduced/omitted module names). Only the resulting Component Embed, not
+hidden settings, goes to Discord. See [packing rules](rendering.md#component-link-layout).

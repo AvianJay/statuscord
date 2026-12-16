@@ -1,0 +1,144 @@
+// Statuscord • optional one-shot Discord Web self export, version 1.
+// Review before running. No external scripts, uploads, account changes or saved state.
+(async () => {
+  "use strict";
+  const expected = "__STATUSCORD_USER_ID__";
+  if (location.origin !== "https://discord.com" || !/^[0-9]{15,21}$/.test(expected))
+    throw Error("Use your own dashboard snippet in Discord Web.");
+
+  // Only named APIs already exposed by the client. No module discovery or injection.
+  const client = globalThis.Vencord?.Webpack?.Common;
+  const user = client?.UserStore?.getCurrentUser?.();
+  const isSelf = () => client?.UserStore?.getCurrentUser?.()?.id === expected;
+  const check = () => { if (!isSelf()) throw Error("Discord account changed or does not match."); };
+  const read = async url => {
+    check();
+    try {
+      const reply = await client.RestAPI?.get?.({ url, retries: 0 });
+      return reply?.body;
+    } catch { return undefined; }
+    finally { check(); }
+  };
+  const output = { version: 1, user_id: expected };
+  const text = (s, n = 128) => typeof s === "string" && s.trim() &&
+    [...s].length <= n && !/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(s)
+    ? s.trim() : undefined;
+  const key = s => typeof s === "string" && /^[a-z0-9][a-z0-9_.:-]{0,95}$/i.test(s) ? s : undefined;
+  const number = n => Number.isFinite(n) && n >= 0 && n <= Number.MAX_SAFE_INTEGER ? n : undefined;
+  const date = v => v instanceof Date && Number.isFinite(v.valueOf()) ? v.toISOString()
+    : typeof v === "string" && /^\d{4}-\d\d-\d\d(T[\d:.+Z-]+)?$/.test(v) && Number.isFinite(Date.parse(v)) ? v : undefined;
+  const summary = (p, start) => ({
+    since: date(start ?? p?.since),
+    tier: number(p?.tier ?? p?.level) ?? text(p?.tier ?? p?.level),
+    unlocked_at: date(p?.unlocked_at ?? p?.unlockedAt ?? p?.achieved_at),
+    next_unlocked_at: date(p?.next_unlocked_at ?? p?.nextUnlockedAt),
+    progress: number(p?.progress ?? p?.value),
+    target: number(p?.target ?? p?.threshold)
+  });
+  const badges = new Map();
+  const addBadges = rows => {
+    if (!Array.isArray(rows)) return;
+    for (const item of rows) {
+      const b = item?.badge ?? item;
+      if (!b || [item, b].some(row =>
+        row.earned === false || row.unlocked === false || row.owned === false ||
+        (row.user_id != null && row.user_id !== expected) ||
+        (row.userId != null && row.userId !== expected))) continue;
+      const id = key(b.id ?? item.badge_id ?? item.badgeId);
+      if (!id) continue;
+      const icon = b.icon ?? b.icon_hash ?? b.iconHash;
+      const badge = {
+        id, name: text(b.name), description: text(b.description, 512),
+        icon: typeof icon === "string" && /^(a_)?[a-f0-9]{32}$/i.test(icon) ? icon : undefined,
+        category: key(b.category ?? b.type),
+        rarity: number(b.rarity) ?? text(b.rarity),
+        ...summary(item, item.since)
+      };
+      const merged = badges.get(id) ?? {};
+      for (const [k, v] of Object.entries(badge)) if (v !== undefined) merged[k] = v;
+      badges.set(id, merged);
+    }
+  };
+
+  if (user) {
+    check();
+    const profile = await read("/users/" + expected + "/profile");
+    if (profile?.user?.id && profile.user.id !== expected) throw Error("Profile account mismatch.");
+    const cached = client.UserProfileStore?.getUserProfile?.(expected);
+    if (cached?.userId && cached.userId !== expected) throw Error("Profile store mismatch.");
+    const data = profile?.user_profile;
+    output.bio = text(data?.bio ?? profile?.user?.bio ?? cached?.bio, 400);
+    output.pronouns = text(data?.pronouns ?? cached?.pronouns, 40);
+    const colors = data?.theme_colors ?? cached?.themeColors;
+    if (Array.isArray(colors) && colors.length === 2 && colors.every(c => Number.isInteger(c) && c >= 0 && c <= 0xffffff))
+      output.theme_colors = [colors[0], colors[1]];
+
+    const nitro = summary(profile?.premium_progress, profile?.premium_since ?? cached?.premiumSince);
+    const boost = summary(profile?.premium_guild_progress, profile?.premium_guild_since ?? cached?.premiumGuildSince);
+    if (Object.values(nitro).some(v => v !== undefined)) output.nitro = nitro;
+    if (Object.values(boost).some(v => v !== undefined)) output.boost = boost;
+
+    const accounts = profile?.connected_accounts ?? cached?.connectedAccounts;
+    if (Array.isArray(accounts)) output.connected_accounts = accounts
+      .filter(a => key(a?.type) && text(a.name) && a.visibility === 1 && !a.revoked)
+      .map(a => ({ type: key(a.type), name: text(a.name) }));
+    const links = data?.links ?? cached?.links;
+    if (Array.isArray(links)) output.links = links.flatMap(l => {
+      try {
+        const url = new URL(text(l?.url, 512));
+        const label = text(l?.label ?? l?.name, 32);
+        if (label && url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash)
+          return [{ label, url: url.href }];
+      } catch {}
+      return [];
+    });
+
+    const cosmetics = [];
+    const add = (type, entry) => {
+      if (!key(type) || !entry) return;
+      const id = key(entry.id ?? entry);
+      const sku_id = key(entry.sku_id ?? entry.skuId);
+      const asset = typeof entry.asset === "string" && /^[a-z0-9_./:-]{1,160}$/i.test(entry.asset) ? entry.asset : undefined;
+      if (id || sku_id || asset) cosmetics.push({ type, id, sku_id, asset });
+    };
+    add("avatar_decoration", profile?.user?.avatar_decoration_data ?? user.avatarDecorationData);
+    add("profile_effect", data?.profile_effect ?? cached?.profileEffect ?? cached?.profileEffectId);
+    add("profile_frame", data?.profile_frame ?? cached?.profileFrame);
+    const collectibles = profile?.user?.collectibles ?? user.collectibles;
+    if (collectibles && typeof collectibles === "object")
+      for (const type of Object.keys(collectibles)) add(type, collectibles[type]);
+    if (cosmetics.length) output.cosmetics = cosmetics;
+
+    addBadges(cached?.badges);
+    addBadges(profile?.badges);
+    const directory = await read("/users/@me/badges");
+    if (directory?.user_id && directory.user_id !== expected) throw Error("Badge account mismatch.");
+    addBadges(Array.isArray(directory) ? directory : directory?.user_badges ?? directory?.badges ?? directory?.items);
+    check();
+  } else {
+    // Stock Web fallback: read only visible fields in your own open profile card, never the page at large.
+    const own = 'img[src^="https://cdn.discordapp.com/avatars/' + expected + '/"]';
+    const panel = document.querySelector('section[class*="panels_"] [class*="avatarWrapper_"] ' + own);
+    const card = document.querySelector('[class*="user-profile-"] ' + own)?.closest('[class*="user-profile-"]');
+    if (!panel || !card) throw Error("Open your own profile with a matching account avatar, or use manual entry.");
+    output.bio = text(card.querySelector('[class*="bio_"]')?.textContent, 400);
+    output.pronouns = text(card.querySelector('[class*="pronouns_"]')?.textContent, 40);
+    for (const img of card.querySelectorAll('img[src^="https://cdn.discordapp.com/badge-icons/"]')) {
+      const hash = new URL(img.src).pathname.match(/^\/badge-icons\/([a-f0-9]{32})\./i)?.[1];
+      const id = img.closest("[data-badge-id]")?.getAttribute("data-badge-id");
+      if (hash && key(id)) addBadges([{ id, icon: hash, name: text(img.alt) }]);
+    }
+  }
+  for (const field of ["links", "connected_accounts"]) if (!output[field]?.length) delete output[field];
+  if (badges.size) output.badges = [...badges.values()];
+  const json = JSON.stringify(output);
+  if (Object.keys(JSON.parse(json)).length < 3)
+    throw Error("No supported profile fields available. Use manual entry.");
+  if (new TextEncoder().encode(json).length > 96 * 1024)
+    throw Error("Export too large. Use manual entry.");
+  if (/\b(?:bearer|basic)\s+\S+|(?:authorization|cookie|password|token|secret|session_id)\s*[:=]|mfa\.[\w-]{20,}|(?<![\w-])[\w-]{20,}\.[\w-]{5,}\.[\w-]{20,}/i.test(json))
+    throw Error("Sensitive-looking content. Nothing copied.");
+  if (typeof copy === "function") copy(json);
+  else await navigator.clipboard.writeText(json);
+  return "Copied your profile. Review it before selecting what to share.";
+})();

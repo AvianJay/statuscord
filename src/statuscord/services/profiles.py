@@ -12,6 +12,7 @@ from ..discord.cdn import Cdn
 from ..discord.normalize import normalize_user, sanitize_user
 from ..discord.rest import DiscordHTTPError, DiscordRest
 from ..models.common import FieldSource, ImageRef, snowflake_to_datetime, utcnow
+from ..models.customization import Cosmetic, ProfileImport
 from ..models.profile import AvatarDecoration, DiscordUser, Nameplate, PrimaryGuild, Profile, ProfileLink
 from ..storage.repo import Repository, UserRecord
 
@@ -81,6 +82,7 @@ class ProfileService:
     def build(self, du: DiscordUser, record: UserRecord, *, now: datetime | None = None) -> Profile:
         now = now or utcnow()
         ov = record.overrides
+        extra = record.imported or ProfileImport(version=1, user_id=record.id)
         sources: dict[str, FieldSource] = {}
 
         best, static, animated = self.cdn.avatar(du.id, du.avatar, discriminator=du.discriminator)
@@ -152,6 +154,30 @@ class ProfileService:
             if age:
                 badges.append(age)
         badges.extend(self.badges.declared(ov.declared_badges))
+        badges = self.badges.with_claims(badges, extra.badges)
+        # Never expose arbitrary collectible payloads. Preserve new public cosmetic identifiers.
+        cosmetics = []
+        for kind, raw in (du.collectibles or {}).items():
+            if kind == "nameplate" or not isinstance(raw, dict):
+                continue
+            try:
+                cosmetics.append(
+                    Cosmetic(type=kind, id=raw.get("id"), sku_id=raw.get("sku_id"), asset=raw.get("asset"))
+                )
+            except ValueError:
+                continue
+        if cosmetics:
+            sources["cosmetics"] = FieldSource.DISCORD
+        known = {c.type for c in cosmetics}
+        if decoration:
+            known.add("avatar_decoration")
+        if nameplate:
+            known.add("nameplate")
+        # Mixed groups take the least-privileged provenance, never the most privileged.
+        reported = [c for c in extra.cosmetics if c.type not in known]
+        if reported:
+            sources["cosmetics"] = FieldSource.USER
+            cosmetics.extend(reported)
 
         display_name = du.display_name
         sources["display_name"] = FieldSource.DISCORD
@@ -174,10 +200,13 @@ class ProfileService:
             ]
             sources["theme_colors"] = FieldSource.USER
 
-        for name in ("bio", "pronouns"):
-            if getattr(ov, name):
+        if theme_colors is None and extra.theme_colors:
+            theme_colors = extra.theme_colors
+            sources["theme_colors"] = FieldSource.USER
+        for name in ("bio", "pronouns", "connected_accounts", "nitro", "boost"):
+            if getattr(ov, name, None) or getattr(extra, name):
                 sources[name] = FieldSource.USER
-        if ov.links:
+        if ov.links or extra.links:
             sources["links"] = FieldSource.USER
 
         return Profile(
@@ -197,10 +226,14 @@ class ProfileService:
             display_name_styles=du.display_name_styles,
             public_flags=du.public_flags,
             badges=badges,
-            bio=ov.bio,
-            pronouns=ov.pronouns,
+            bio=ov.bio or extra.bio,
+            pronouns=ov.pronouns or extra.pronouns,
+            nitro=extra.nitro,
+            boost=extra.boost,
+            cosmetics=cosmetics,
+            connected_accounts=extra.connected_accounts,
             theme_colors=theme_colors,
-            links=[ProfileLink(label=link.label, url=link.url) for link in ov.links],
+            links=[ProfileLink(**link.model_dump()) for link in (ov.links or extra.links)],
             sources=sources,
             discord_user=du,
         )

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -11,10 +11,11 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from ..models.common import utcnow
+from ..models.customization import EmbedLayout, ProfileImport
 from ..models.settings import CardConfig, ProfileOverrides, Visibility
 from ..security.tokens import hash_token, new_token
 from .db import Database
-from .tables import ApiKeyRow, KvRow, SessionRow, UserRow
+from .tables import ApiKeyRow, KvRow, ProfileExtrasRow, SessionRow, UserRow
 
 # Key/value store limits (Lanyard-compatible defaults).
 # Same limits and messages as Lanyard (lib/kv/interface.ex) so clients can reuse their error handling.
@@ -49,9 +50,19 @@ class UserRecord:
     discord_user_fetched_at: datetime | None
     premium_type: int | None
     created_at: datetime
+    imported: ProfileImport | None = None
+    embed_layout: EmbedLayout = field(default_factory=EmbedLayout)
 
     @classmethod
-    def from_row(cls, row: UserRow) -> UserRecord:
+    def from_row(cls, row: UserRow, extras: ProfileExtrasRow | None = None) -> UserRecord:
+        imported = None
+        if extras and extras.imported:
+            try:
+                claim = ProfileImport.model_validate(extras.imported)
+                if claim.user_id == row.id:
+                    imported = claim
+            except ValueError:
+                pass  # fail closed on corrupt or unsupported stored data
         return cls(
             id=row.id,
             slug=row.slug,
@@ -65,10 +76,14 @@ class UserRecord:
             discord_user_fetched_at=row.discord_user_fetched_at,
             premium_type=row.premium_type,
             created_at=row.created_at,
+            imported=imported,
+            embed_layout=_load(EmbedLayout, extras.embed_layout if extras else None),
         )
 
 
-def _load[T: (Visibility, ProfileOverrides, CardConfig)](model: type[T], data: dict[str, Any] | None) -> T:
+def _load[T: (Visibility, ProfileOverrides, CardConfig, EmbedLayout)](
+    model: type[T], data: dict[str, Any] | None
+) -> T:
     """Load stored settings, ignoring keys removed in newer versions instead of failing."""
     try:
         return model.model_validate(data or {})
@@ -86,15 +101,39 @@ class Repository:
         self.pepper = pepper
 
     # ------------------------------------------------------------------ users
-    async def get_user(self, user_id: str) -> UserRecord | None:
+    async def _user(self, predicate: Any) -> UserRecord | None:
         async with self.db.session() as s:
-            row = await s.get(UserRow, user_id)
-            return UserRecord.from_row(row) if row else None
+            query = select(UserRow, ProfileExtrasRow).outerjoin(ProfileExtrasRow).where(predicate)
+            row = (await s.execute(query)).one_or_none()
+            return UserRecord.from_row(*row) if row else None
+
+    async def get_user(self, user_id: str) -> UserRecord | None:
+        return await self._user(UserRow.id == user_id)
 
     async def get_user_by_slug(self, slug: str) -> UserRecord | None:
-        async with self.db.session() as s:
-            row = (await s.execute(select(UserRow).where(UserRow.slug == slug.lower()))).scalar_one_or_none()
-            return UserRecord.from_row(row) if row else None
+        return await self._user(UserRow.slug == slug.lower())
+
+    async def save_extra(self, user_id: str, value: ProfileImport | EmbedLayout | None) -> None:
+        """Save one column only. None deletes the import, not the layout."""
+        if isinstance(value, ProfileImport) and value.user_id != user_id:
+            raise ValueError("account mismatch")
+        column = "embed_layout" if isinstance(value, EmbedLayout) else "imported"
+        data = value.model_dump(mode="json", exclude_none=True) if value else None
+        for attempt in range(2):
+            try:
+                async with self.db.session() as s, s.begin():
+                    row = await s.get(ProfileExtrasRow, user_id)
+                    if row is None:
+                        if value is None:
+                            return
+                        row = ProfileExtrasRow(user_id=user_id)
+                        s.add(row)
+                    setattr(row, column, data)
+                return
+            except IntegrityError:
+                if attempt:
+                    raise
+                # Concurrent first save of the other column: retry the update, not the insert.
 
     async def public_user_ids(self) -> set[str]:
         async with self.db.session() as s:
@@ -162,7 +201,7 @@ class Repository:
     async def delete_user(self, user_id: str) -> bool:
         """Delete every row belonging to the user (GDPR-style erase)."""
         async with self.db.session() as s, s.begin():
-            for table in (KvRow, ApiKeyRow, SessionRow):
+            for table in (KvRow, ApiKeyRow, SessionRow, ProfileExtrasRow):
                 await s.execute(delete(table).where(table.user_id == user_id))
             result = await s.execute(delete(UserRow).where(UserRow.id == user_id))
             return (result.rowcount or 0) > 0  # type: ignore[attr-defined]

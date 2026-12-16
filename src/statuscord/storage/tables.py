@@ -45,6 +45,15 @@ class UserRow(Base):
     )
 
 
+class ProfileExtrasRow(Base):
+    """Additive migration via create_all. Existing profiles require no backfill."""
+
+    __tablename__ = "profile_extras"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    imported: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    embed_layout: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+
+
 class ApiKeyRow(Base):
     __tablename__ = "api_keys"
 

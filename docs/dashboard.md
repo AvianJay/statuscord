@@ -54,3 +54,46 @@ Build `web/` first, then run `uv run --all-extras pytest` from the root. With Pl
 the browser tests route requests to an isolated test runtime and mock external imagery and WebSocket events.
 They cover mobile Studio preview, save, switching to SVG and removal of a withdrawn card. The separate socket
 tests exercise the actual server protocol. No live Discord login, uploads or deployment are performed.
+
+## Profile import (optional)
+
+1. Sign in, open **Dashboard → Profile import**, and expand **Export from Discord Web**. Inspect the
+   script before using it. Open **your own** profile on discord.com. Run the script only if you understand
+   it and your client allows it. Never disable browser protections, paste a token, or provide a network log.
+2. The snippet checks for a matching current account, reads only profile fields, and copies versioned JSON
+   locally. Review the clipboard contents in a local editor. The snippet does not send an export to
+   Statuscord. Skip this step and use the regular profile editor if the optional client interface is absent.
+3. Paste into **Profile import → Review on this device**. Nothing is selected initially. Check the fields you
+   want, review them, then choose **Import selected fields**. Only those fields are submitted. An import
+   replaces the previous one; it never turns on publishing. On an already published profile the selected
+   fields may be public immediately. **View saved import → Delete imported data** removes the import.
+4. Manual profile edits take priority over imported bio, pronouns, theme and links. Clearing an override
+   exposes the underlying imported value again. To hide a field use **Visibility**. Badges include Nitro
+   and boost history. Links include connected accounts and custom preview links. Bio also governs custom
+   preview Markdown. Imported cosmetics require both Avatar decoration and Nameplate. Theme colors are
+   part of public styling. The Discord identity button is not a user-provided link.
+
+This exporter is unofficial, not an ongoing sync. Discord updates can break it. In stock Web, only a
+matching avatar in your account panel and profile card allows a limited visible-field fallback; a default
+avatar or unsupported markup may result in no export. A client already exposing compatible named stores
+can provide more fields. Do not install a modification just to use this feature. See the
+[implementation notes](profile-import.md) for the exact limits. Imported data is never proof of ownership.
+
+## Profile builder: Discord link previews
+
+Use **Dashboard → Profile builder** for the Discord link layout. **Card Studio** still controls website
+cards, SVG and PNG. Hide or reorder modules with the handles or arrow buttons. Identity gets first claim
+on space if enabled; move other important items higher. Toggle avatar separately, adjust accent, or add
+Markdown and up to four HTTPS buttons with optional Unicode emoji. Visibility settings still apply.
+The built-in Discord button links to the account; the remaining slots use your custom buttons first.
+
+Six badges and three activities (including Spotify) are the initial display limits, not storage limits.
+Turn off **Follow profile automatically** to select and order specific badges or apps from the visible
+snapshot. Use **Refresh presence** after changing apps. Unavailable items are skipped. The live preview
+uses the server-built payload, shows when it had to cut something, and approximates Discord typography.
+An empty layout uses Open Graph. **Save link preview** persists the draft. Reset or import a layout to
+preview it before saving; exported layout files contain custom text, links and selected IDs, not profile
+history. Review a file before sharing it. Discord may cache a previously shared preview.
+
+The browser test exercises local review, selective import, mobile sizing, ordering, custom text, save,
+reload, reset and layout import against the compiled dashboard and an isolated API.

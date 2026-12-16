@@ -27,11 +27,14 @@ router = APIRouter(tags=["link-previews"])
 _PROFILE_PATH = re.compile(r"^/(?:@(?P<slug>[A-Za-z0-9._-]{2,32})|u/(?P<id>\d{15,21}))/?$")
 
 
-def component_embed_payload(rt: Runtime, snapshot: UserSnapshot) -> dict | None:
+def component_embed_payload(
+    rt: Runtime, snapshot: UserSnapshot, *, diagnostics: dict | None = None
+) -> dict | None:
     return build_component_embed(
         snapshot,
         profile_url=rt.profile_url(snapshot.user_id, snapshot.slug),
         emojis=rt.emojis(),
+        diagnostics=diagnostics,
         app_emoji=rt.settings.discord_component_embed_app_emoji,
     )
 
@@ -63,7 +66,7 @@ async def component_embed(ident: str, rt: Runtime = Depends(get_runtime)) -> JSO
         raise ApiError(404, "user_not_monitored", "User is not being monitored by Statuscord.")
     payload = component_embed_payload(rt, snapshot)
     if payload is None:
-        raise ApiError(404, "embed_too_large", "The presence does not fit a component embed; use Open Graph.")
+        raise ApiError(404, "embed_too_large", "No visible components fit this layout; use Open Graph.")
     return JSONResponse(
         payload,
         headers={"Cache-Control": "public, max-age=60"},

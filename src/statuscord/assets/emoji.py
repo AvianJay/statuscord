@@ -21,6 +21,7 @@ This module deliberately has no rasterisation dependency; PNG rendering lives in
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -70,6 +71,14 @@ def status_emoji_name(status: str) -> str:
     return f"status_{status}"
 
 
+def badge_emoji_name(badge_id: str) -> str:
+    """Use a stable, collision-resistant key even for long, tiered or future IDs."""
+    key = "badge_" + badge_id
+    if is_valid_emoji_name(key) and not badge_id.startswith("x_"):
+        return key
+    return "badge_x_" + hashlib.sha256(badge_id.encode()).hexdigest()[:24]
+
+
 def platform_emoji_name(platform: str, status: str) -> str:
     """Canonical name of a platform x status emoji, e.g. ``desktop_online`` (same as ``icons.emoji_name``)."""
     return emoji_name(platform, status)
@@ -81,11 +90,13 @@ class EmojiSpec:
     """One canonical emoji: a platform icon in a status color, or a status-only indicator."""
 
     name: str
-    kind: Literal["platform", "status"]
+    kind: Literal["platform", "status", "badge"]
     status: str
     platform: str | None = None
 
     def svg(self, size: int) -> str:
+        if self.kind == "badge":
+            raise ValueError("badges use admin-supplied PNGs only")
         if self.kind == "platform" and self.platform is not None:
             markup = platform_svg(self.platform, self.status, size=size)
             if markup is None:  # pragma: no cover - specs are built from PLATFORM_ICONS

@@ -70,3 +70,24 @@ Public profile HTML includes Open Graph, oEmbed discovery and, when within bound
 `discord:component-embed` JSON script in `<head>`. The builder drops optional details when necessary.
 When PNG is disabled the Open Graph image is the avatar. Discord previews are **not live**; the
 [integration checklist](manual-verification.md) covers the client-side rendering still to verify.
+
+## Component link layout
+
+The default Container uses the profile accent, banner gallery, identity Section with avatar Thumbnail,
+per-device status, up to six badges, bio, custom status, up to three activities including Spotify, and
+a Discord link plus optional custom buttons. Missing or disabled sections are skipped. The builder
+shares identity, activity, badge, platform and emoji helpers with the existing bot renderer.
+
+[Discord's Component Embed specification](https://docs.discord.com/developers/link-previews/component-embeds)
+sets a **3,000-byte** cap (including escaping), **40 components** including the root and accessories,
+and **10 gallery items** excluding thumbnails. Statuscord measures the actual inlined UTF-8 JSON and
+also checks nesting, media shape, HTTPS URLs, link-only style 5 buttons and row sizes. The 4,000-character
+aggregate Text Display limit is a conservative guard from the
+[general component reference](https://docs.discord.com/developers/components/reference), not an additional
+published crawler byte allowance. Only Unicode emoji are accepted in custom buttons.
+
+The renderer reserves enabled identity, then admits modules in the configured order, trying shorter
+alternatives before omission. It assembles the accepted blocks in the requested visual order. This does
+not truncate the underlying profile. The dashboard exposes reductions/omissions and renders a visual
+approximation of the exact server payload, not an embedded Discord client. With nothing displayable the
+HTML keeps Open Graph and omits the script; the standalone component endpoint returns 404.

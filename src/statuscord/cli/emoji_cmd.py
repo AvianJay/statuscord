@@ -26,6 +26,8 @@ from ..assets.emoji import (
     EmojiEntry,
     EmojiRegistry,
     EmojiRegistryError,
+    EmojiSpec,
+    badge_emoji_name,
     canonical_emoji_names,
     canonical_emoji_specs,
     is_snowflake,
@@ -45,7 +47,7 @@ from .common import (
     out,
     registry_path,
 )
-from .raster import EMOJI_SIZE, RenderedEmoji, png_data_uri, render_emoji_png
+from .raster import EMOJI_SIZE, MAX_EMOJI_BYTES, RenderedEmoji, png_data_uri, png_dimensions, render_emoji_png
 
 
 @dataclass(frozen=True, slots=True)
@@ -295,7 +297,11 @@ def _parse_names(value: str | None) -> list[str]:
 def cmd_sync(
     args: argparse.Namespace, settings: Settings, transport: httpx.AsyncBaseTransport | None = None, **_: Any
 ) -> int:
-    names = _parse_names(args.names)
+    names = [] if args.badge else _parse_names(args.names)
+    if args.badge and not args.confirm_rights:
+        raise CliError("badge artwork must be yours or licensed for redistribution: use --confirm-rights")
+    if args.badge and args.names:
+        raise CliError("use --badge separately from --names")
     _, app_id = discord_credentials(settings)
     path = registry_path(settings, args.registry)
     registry = load_registry_strict(path)
@@ -306,6 +312,21 @@ def cmd_sync(
     # Render first (offline): fails early if resvg is missing or an image would be rejected.
     specs = {spec.name: spec for spec in canonical_emoji_specs()}
     rendered = [render_emoji_png(specs[name]) for name in names]
+    for arg in args.badge or []:
+        ident, _, file_path = arg.partition("=")
+        if not ident or not file_path or not Path(file_path).is_file():
+            raise CliError("--badge expects ID=local.png")
+        name = badge_emoji_name(ident)
+        if any(item.spec.name == name for item in rendered):
+            raise CliError("duplicate badge")
+        try:
+            with Path(file_path).open("rb") as file:
+                png = file.read(MAX_EMOJI_BYTES)
+            if len(png) >= MAX_EMOJI_BYTES or png_dimensions(png) != (EMOJI_SIZE, EMOJI_SIZE):
+                raise ValueError
+        except (OSError, ValueError) as exc:
+            raise CliError("expected a 128x128 PNG below 256 KiB") from exc
+        rendered.append(RenderedEmoji(EmojiSpec(name, "badge", ""), png))
 
     rest = make_rest(settings, transport)
     try:
@@ -458,7 +479,9 @@ def parse_import_file(path: Path) -> list[tuple[str, Any, bool]]:
 
 
 def cmd_import(args: argparse.Namespace, settings: Settings, **_: Any) -> int:
-    if args.file:
+    if args.badge:
+        items = [(badge_emoji_name(k), value, anim) for k, value, anim in map(parse_set_option, args.badge)]
+    elif args.file:
         items = parse_import_file(Path(args.file))
     else:
         items = [parse_set_option(v) for v in args.set]
@@ -522,6 +545,8 @@ def add_emoji_parser(sub: Any) -> None:
     p.add_argument("--apply", action="store_true", help="actually upload and write the registry")
     p.add_argument("--names", metavar="A,B", help="only these canonical names (comma separated)")
     p.add_argument("--registry", metavar="PATH", help="registry file (default: settings emoji registry path)")
+    p.add_argument("--badge", action="append", metavar="ID=PNG", help="sync your own licensed badge PNG")
+    p.add_argument("--confirm-rights", action="store_true", help="confirm redistribution rights")
     p.set_defaults(handler=cmd_sync)
 
     p = esub.add_parser(
@@ -530,6 +555,7 @@ def add_emoji_parser(sub: Any) -> None:
         description="Record emoji IDs uploaded by hand (source=manual). Does not contact Discord.",
     )
     group = p.add_mutually_exclusive_group(required=True)
+    group.add_argument("--badge", action="append", metavar="BADGE=ID", help="register a badge emoji ID")
     group.add_argument(
         "--file",
         metavar="FILE",

@@ -5,6 +5,8 @@
 	import LoginPanel from '#lib/components/LoginPanel.svelte';
 	import PublicationSection from '#lib/dashboard/PublicationSection.svelte';
 	import VisibilitySection from '#lib/dashboard/VisibilitySection.svelte';
+	import ProfileImporter from '#lib/dashboard/ProfileImporter.svelte';
+	import ComponentBuilder from '#lib/dashboard/ComponentBuilder.svelte';
 	import ProfileSection from '#lib/dashboard/ProfileSection.svelte';
 	import SlugSection from '#lib/dashboard/SlugSection.svelte';
 	import IntegrationsSection from '#lib/dashboard/IntegrationsSection.svelte';
@@ -15,6 +17,8 @@
 		['publication', t.dashboard.sections.publication],
 		['visibility', t.dashboard.sections.visibility],
 		['profile', t.dashboard.sections.profile],
+		['import', t.importer.title],
+		['builder', t.builder.title],
 		['slug', t.dashboard.sections.slug],
 		['integrations', t.dashboard.sections.integrations],
 		['api-key', t.dashboard.sections.apiKey],
@@ -75,6 +79,8 @@
 			<PublicationSection {me} />
 			<VisibilitySection {me} />
 			<ProfileSection {me} />
+			<ProfileImporter {me} />
+			<ComponentBuilder {me} />
 			<SlugSection {me} />
 			<IntegrationsSection {me} />
 			<ApiKeySection {me} />
@@ -90,6 +96,7 @@
 	}
 	.dashboard {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0 3rem;
 		padding-top: 0;
 	}
@@ -101,6 +108,7 @@
 	}
 	.content {
 		min-width: 0;
+		grid-template-columns: minmax(0, 1fr);
 		max-width: 58rem;
 		display: grid;
 		gap: 0;

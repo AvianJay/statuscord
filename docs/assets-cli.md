@@ -275,3 +275,25 @@ removing emojis would break every message that already references them. To repla
 (e.g. after the artwork changed), delete it yourself in the Discord Developer Portal
 (*Your app → Emojis*) and run `statuscord assets emoji sync --apply` again; the missing name is then
 uploaded and the registry is updated.
+
+## Optional badge emoji
+
+Badge mappings use the existing application registry alongside platform/status entries. Register an
+already uploaded emoji by its **profile badge ID**; this updates local metadata only:
+
+```sh
+statuscord assets emoji import --badge event:example=123456789012345678
+```
+
+To synchronize a local 128×128 PNG below 256 KiB, first verify that you own the artwork or have
+redistribution permission. The operator—not the public dashboard—can run:
+
+```sh
+statuscord assets emoji sync --badge event:example=./my-art.png --confirm-rights
+# Inspect the dry run before repeating it with --apply.
+```
+
+No Discord badge is downloaded, bundled or automatically re-uploaded. Supplied IDs map to
+`badge_<id>` where possible; long or nonstandard IDs use the stable `badge_x_` digest form. Do not
+derive the key manually: `--badge` handles both. Missing mappings fall back to labels. A registry ID
+does **not** prove that Discord renders app emoji in link previews. See [manual checks](manual-verification.md).
