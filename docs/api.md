@@ -206,11 +206,16 @@ account; if supplied, both must match. Version 1 still accepts top-level `bio`, 
 - Equipped `avatar_decoration`, `nameplate`, `profile_effect`, `profile_frame` and ≤32 other
   `collectibles` retain identifiers, label and artwork metadata. Include `type` for each other
   collectible and at least one of `id`, `sku_id`, `product_id`, `item_id`, `asset` for each item.
+  Effects can include up to 32 `effects` and a `still` image (`{src}`). Frames can include
+  `inner_width`, `overflow_top`, `overflow_bottom`, `overflow_horizontal` and up to 16 `layers`
+  with `src`, `type` (`staple`, `rail`, `border`), optional `order` (`front`, `back`),
+  `anchor` (`top`, `bottom`, `center`) and boolean `responsive`.
 - ≤32 `connections` (`type`, `name`, optional public `id` and canonical profile `url`); ≤8
   `links` (`label`, HTTPS `url`, optional Unicode `emoji`). A supplied connection URL must agree
   with the server's service-specific public URL builder.
 - `generated_at`, `source`, `assets` (≤512) and `badge_directory` (including ≤512 catalog records)
-  are private reference data. They do not establish ownership or select items for display. The API
+  are private reference data. `badge_directory.displayed_ids` controls order and visibility of
+  submitted badges, never ownership. The API
   never downloads an asset at a submitted URL. Images use server-built CDN URLs or the bundled catalog.
 
 [Source, precedence and privacy](profile-import.md) · [validation models](../src/statuscord/models/customization.py).
@@ -231,7 +236,7 @@ account; if supplied, both must match. Version 1 still accepts top-level `bio`, 
 
 Each enabled module appears once in order. Selection `null` follows the visible profile, `[]` selects
 none, otherwise provide ordered IDs from the preview's `badges` and `activities` options. Counts:
-0–32 badges and 0–10 activities. Up to 1,000 Markdown characters, four custom links. The `connections` module (last by
+0–6 badges (older limits up to 32 are capped at six) and 0–10 activities. Up to 1,000 Markdown characters, four custom links. The `connections` module (last by
 default) renders connected accounts as link buttons with their `brand_<type>` Application Emoji. The URL is
 built from fixed per-service templates, so arbitrary links are impossible. Accounts without a derivable public
 URL (for example PlayStation, or Steam without its public ID) are listed on one small text line instead.

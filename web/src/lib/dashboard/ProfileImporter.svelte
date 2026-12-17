@@ -5,7 +5,8 @@
 	import { session } from '#lib/session.svelte.js';
 	import { copyText } from '#lib/clipboard.js';
 	import type { DiscordImport, Me } from '#lib/types.js';
-	import { available, MAX_IMPORT, reviewImport, reviewValue, selected, type ImportField } from './import.js';
+	import WidgetArranger from '#lib/studio/WidgetArranger.svelte';
+	import { available, badgeChoices, hasArtwork, MAX_IMPORT, reviewImport, reviewValue, selected, type ImportField } from './import.js';
 	import script from './self-export.js.txt?raw';
 
 	let { me }: { me: Me } = $props();
@@ -21,7 +22,9 @@
 	let review = $state<DiscordImport | null>(null);
 	let fields = $state<ImportField[]>([]);
 	let excluded = $state<string[]>([]);
-	let picked = $derived(review && selected(review, fields, excluded));
+	let badgeOrder = $state<string[]>([]);
+	let badges = $derived(review ? badgeChoices(review) : []);
+	let picked = $derived(review && selected(review, fields, excluded, badgeOrder));
 	let canSave = $derived(picked && Object.keys(picked).some(k => !['version', 'user_id', 'generated_at', 'source'].includes(k)));
 
 	function reset() {
@@ -46,6 +49,7 @@
 		saver.reset();
 		try {
 			review = reviewImport(raw, me.user.id);
+			badgeOrder = badgeChoices(review).map(b => b.id);
 		} catch (error) {
 			saver.fail(error instanceof Error ? error.message : i.invalid);
 		}
@@ -106,7 +110,13 @@
 				{@const value = reviewValue(review, key)}
 				<div class="item">
 					<label><input type="checkbox" bind:group={fields} value={key} /> {i.fields[key]}</label>
-					{#if Array.isArray(value) && ['connections','connected_accounts','links','badges','collectibles'].includes(key)}
+					{#if key === 'badges' && review.version === 2}
+						{#if fields.includes(key)}
+							<p class="small muted">{i.badgeOrder}</p>
+							<WidgetArranger available={badges} bind:widgets={badgeOrder} />
+						{/if}
+						<details><summary>{i.review}</summary><pre>{JSON.stringify(value, null, 2)}</pre></details>
+					{:else if Array.isArray(value) && ['connections','connected_accounts','links','badges','collectibles'].includes(key)}
 						<div class="rows">
 							{#each value as row, index}
 								{#if fields.includes(key)}
@@ -116,6 +126,9 @@
 							{/each}
 						</div>
 					{:else}
+						{#if (key === 'profile_frame' || key === 'profile_effect') && !hasArtwork(value)}
+							<p class="small">{i.missingArt}</p>
+						{/if}
 						<pre>{JSON.stringify(value, null, 2)}</pre>
 					{/if}
 				</div>

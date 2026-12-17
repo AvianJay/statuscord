@@ -5,10 +5,16 @@ import pytest
 
 from core_helpers import USER_ID
 from statuscord.assets.badges import BadgeCatalog
-from statuscord.assets.emoji import EmojiRegistry, badge_emoji_name, canonical_emoji_specs
+from statuscord.assets.emoji import (
+    EmojiRegistry,
+    badge_emoji_name,
+    canonical_emoji_specs,
+    guild_tag_emoji_name,
+)
 from statuscord.cli.common import CliError, make_rest
 from statuscord.cli.emoji_cmd import badge_url
 from statuscord.cli.raster import render_emoji_png
+from statuscord.discord.components import build_component_embed, build_presence_components
 from statuscord.models.customization import EmbedLayout, ProfileImport
 from statuscord.models.settings import Visibility
 from statuscord.presence.bus import Event, EventType
@@ -108,6 +114,35 @@ async def test_fresh_deployment_and_public_imports(cli_settings, fake_discord, m
         await sync.reconcile({USER_ID}, restore=True)
         assert len(fake_discord.posts()) == 1 and len(fetched) == 1
         assert rt.emojis().badge("event", icon)
+
+        # Server tags are part of identity, not the profile badge module.
+        gid = "1250867666865098833"
+        tag = {"identity_guild_id": gid, "badge": icon, "tag": "SC", "identity_enabled": True}
+        await rt.repo.set_discord_user(USER_ID, {"id": USER_ID, "username": "me", "primary_guild": tag})
+        await rt.repo.save_settings(USER_ID, visibility=Visibility(primary_guild=False))
+        await sync.reconcile({USER_ID}, restore=False)
+        await rt.repo.save_settings(USER_ID, visibility=Visibility(badges=False))
+        await rt.repo.save_extra(USER_ID, EmbedLayout(modules=["badges"]))
+        await sync.reconcile({USER_ID}, restore=False)
+        assert len(fetched) == 1
+        await rt.repo.save_extra(USER_ID, EmbedLayout(modules=["identity"]))
+        await sync.reconcile({USER_ID}, restore=False)
+        await sync.reconcile({USER_ID}, restore=False)
+        assert fetched[1:] == [f"https://cdn.discordapp.com/guild-tag-badges/{gid}/{icon}.png?size=128"]
+        assert len(fake_discord.posts()) == 2
+        key = guild_tag_emoji_name(gid, icon)
+        assert key and key != badge_emoji_name("event", icon) and key != guild_tag_emoji_name(gid, "a" * 32)
+        assert not guild_tag_emoji_name("../", icon) and not guild_tag_emoji_name(gid, "../")
+        cli_settings.effective_emoji_registry_path.unlink()
+        await sync.reconcile({USER_ID}, restore=True)
+        assert len(fake_discord.posts()) == 2 and len(fetched) == 2
+        snap = await rt.snapshots.public_snapshot(USER_ID)
+        tag_text = rt.emojis().markdown(key) + " SC"
+        assert tag_text.startswith("<:tag_i_")
+        for build in (build_component_embed, build_presence_components):
+            assert tag_text in str(build(snap, profile_url="", emojis=rt.emojis()))
+        fallback = str(build_component_embed(snap, profile_url="", emojis=rt.emojis(), app_emoji=False))
+        assert "SC" in fallback and "tag_i_" not in fallback
     finally:
         await rt.stop()
 

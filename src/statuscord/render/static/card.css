@@ -53,6 +53,35 @@
 .sc-card[data-sc-shadow="hard"] { box-shadow: 6px 6px 0 0 rgba(0, 0, 0, .55); }
 .sc-static.sc-pad-hard { padding: 0 6px 6px 0; }
 
+/* The frame gets a transparent gutter outside the clipped card. Percentages on
+   the inner margin scale relative to the canvas, including at narrow iframe widths. */
+.sc-frame { display: flex; flex-direction: column; isolation: isolate; max-width: 100%; margin: auto; overflow: hidden; }
+.sc-framed { position: relative; display: flex; flex-direction: column; flex: 1; margin: var(--sc-inset); }
+.sc-framed .sc-card { flex: 1; width: 100%; }
+.sc-fill .sc-frame { height: 100%; }
+.sc-piece { position: absolute; left: calc(-1 * var(--sc-side)); right: calc(-1 * var(--sc-side)); pointer-events: none; user-select: none; }
+.sc-piece--front { z-index: 1; }
+.sc-piece--back { z-index: -1; }
+.sc-piece img { width: 100%; height: auto; }
+.sc-piece--staple { top: 0; margin-top: calc(-1 * var(--sc-top)); }
+.sc-piece--staple.sc-piece--bottom { top: auto; bottom: 0; margin-top: 0; margin-bottom: calc(-1 * var(--sc-bottom)); }
+.sc-piece--rail, .sc-piece--border { top: 0; bottom: 0; overflow: hidden; }
+.sc-piece--rail img { position: absolute; }
+.sc-piece--rail.sc-piece--bottom img { bottom: 0; }
+.sc-piece--rail.sc-piece--center img { top: 50%; transform: translateY(-50%); }
+.sc-piece--rail.sc-piece--responsive { container-type: size; }
+@container (min-aspect-ratio: 300 / 480) {
+  .sc-piece--rail.sc-piece--responsive img { display: none; }
+}
+.sc-tile { height: 100%; background-size: 100% auto; background-repeat: repeat-y; }
+.sc-profile-effects { position: absolute; inset: 0; pointer-events: none; user-select: none; overflow: hidden; border-radius: inherit; z-index: 5; transition: opacity .35s; }
+.sc-card:hover .sc-profile-effects, .sc-card:focus-within .sc-profile-effects { opacity: .35; }
+.sc-effect { position: absolute; width: 100%; height: auto; top: 0; left: 0; }
+.sc-effect.sc-anim { opacity: 0; }
+.sc-effect.sc-still { display: none; }
+@keyframes sc-play { from { opacity: 1; } to { opacity: 0; } }
+@keyframes sc-start { to { opacity: 1; } }
+
 .sc-inner { position: relative; display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; padding-bottom: 4px; min-height: 0; border-radius: inherit; }
 
 /* ------------------------------------------------------------------ header & banner */
@@ -175,6 +204,14 @@
 .sc-badge img { width: 20px; height: 20px; object-fit: contain; }
 .sc-badge-fallback { display: flex; width: 20px; height: 20px; align-items: center; justify-content: center; border-radius: 50%; background: var(--sc-accent); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
 .sc-badge-more { display: flex; align-items: center; height: 22px; padding: 0 4px; color: var(--sc-text); font-size: .8571em; font-weight: 600; }
+.sc-badge-set { max-width: 100%; min-width: 0; }
+.sc-badge-set summary { cursor: pointer; list-style: none; width: fit-content; max-width: 100%; border-radius: 8px; }
+.sc-badge-set summary::-webkit-details-marker { display: none; }
+.sc-badge-set summary:hover .sc-badge-more { text-decoration: underline; }
+.sc-badge-set[open] { width: 100%; }
+.sc-root .sc-badge-list { display: grid; gap: 8px; margin: 8px 0 0; padding: 10px; background: var(--sc-surface); border-radius: 8px; font-size: .8571em; }
+.sc-badge-list li { display: flex; gap: 8px; align-items: center; }
+.sc-badge-list img { width: 24px; height: 24px; object-fit: contain; }
 
 /* ------------------------------------------------------------------ sections */
 .sc-section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }

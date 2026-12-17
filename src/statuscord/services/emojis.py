@@ -8,17 +8,19 @@ from typing import TYPE_CHECKING
 
 import httpx
 
-from ..assets.emoji import EmojiRegistry, badge_emoji_name, canonical_emoji_specs
+from ..assets.emoji import EmojiRegistry, badge_emoji_name, canonical_emoji_specs, guild_tag_emoji_name
 from ..cli.common import CliError, check_registry_application, ensure_writable_registry
 from ..cli.emoji_cmd import (
     apply_restore,
+    badge_url,
     fetch_app_emojis,
     plan_restore,
     plan_sync,
-    render_badge,
+    render_icon,
     upload_emoji,
 )
 from ..cli.raster import MAX_EMOJI_BYTES, render_emoji_png
+from ..discord.cdn import Cdn
 from ..discord.normalize import normalize_user
 from ..presence.bus import Event, EventType
 from ..privacy.visibility import filter_profile
@@ -42,16 +44,21 @@ class EmojiSync:
             self.pending.add(event.user_id)
             self.ready.set()
 
-    async def missing_icons(self, registry: EmojiRegistry, users: set[str]) -> set[str]:
-        icons = set()
+    async def missing_icons(self, registry: EmojiRegistry, users: set[str]) -> dict[str, str]:
+        icons = {}
         for uid in users:
             record = await self.rt.repo.get_user(uid)
-            if not record or not record.public or not record.visibility.badges:
+            if not record or not record.public:
                 continue
             # No user lookup or presence fetch: only the current public, privacy-filtered projection.
             user = normalize_user({**(record.discord_user or {}), "id": uid})
             profile = filter_profile(self.rt.profiles.build(user, record), record.visibility)
             layout = record.embed_layout
+            tag = profile.primary_guild
+            if tag and tag.enabled and tag.guild_id and tag.badge and "identity" in layout.modules:
+                name = guild_tag_emoji_name(tag.guild_id, tag.badge)
+                if name and name not in registry:
+                    icons[name] = Cdn().guild_tag_badge(tag.guild_id, tag.badge.lower(), size=128)
             if not layout.max_badges or "badges" not in layout.modules:
                 continue
             badges = profile.badges
@@ -60,7 +67,11 @@ class EmojiSync:
                 badges = [by_id[k] for k in layout.badges if k in by_id]
             for badge in badges[:32]:
                 if badge.icon_hash and not registry.badge(badge.id, badge.icon_hash, badge.tier):
-                    icons.add(badge.icon_hash.lower())
+                    icon = badge.icon_hash.lower()
+                    try:
+                        icons[badge_emoji_name("", icon)] = badge_url(icon)
+                    except CliError:
+                        continue
         return icons
 
     async def reconcile(self, users: set[str], *, restore: bool) -> None:
@@ -70,7 +81,7 @@ class EmojiSync:
         check_registry_application(registry, rest.application_id)
         ensure_writable_registry(registry)
         auto = self.rt.settings.emoji_auto_sync
-        icons = await self.missing_icons(registry, users) if auto and not restore else set()
+        icons = await self.missing_icons(registry, users) if auto and not restore else {}
         if not restore and not icons:
             return
         inventory = await fetch_app_emojis(rest)
@@ -87,12 +98,12 @@ class EmojiSync:
         if icons:
             fetcher = SafeImageFetcher(frozenset({"cdn.discordapp.com"}), max_bytes=MAX_EMOJI_BYTES)
             try:
-                # One hash, one fixed Discord CDN path. Never fetch a profile-supplied URL.
-                for icon in sorted(icons):
-                    if badge_emoji_name("", icon) in registry:
+                # Never fetch a profile-supplied URL. Prioritise shared server tags.
+                for name in sorted(icons, reverse=True):
+                    if name in registry:
                         continue
                     try:
-                        rendered = await render_badge(fetcher, icon)
+                        rendered = await render_icon(fetcher, name, icons[name])
                     except (CliError, FetchError, ValueError, httpx.HTTPError):
                         log.warning("skipping unavailable badge artwork")
                         continue
@@ -118,4 +129,4 @@ class EmojiSync:
                 restore = True
                 await asyncio.sleep(60)
             else:
-                await asyncio.sleep(5)
+                await asyncio.sleep(1)

@@ -14,6 +14,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validat
 
 MAX_IMPORT = 96 * 1024
 MAX_LAYOUT = 24 * 1024
+BADGE_LIMIT = 6
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud800-\udfff]")
 _SENSITIVE = re.compile(
     r"(?i)(?:\b(?:bearer|basic)\s+\S+|(?:authorization|cookie|password|token|secret|session_id)\s*[:=]"
@@ -192,8 +193,19 @@ class Position(Data):
     y: float | None = None
 
 
-class EffectLayer(Data):
+class LayerSource(Data):
     src: AssetURL | AssetPath
+
+    @field_validator("src")
+    @classmethod
+    def effect_asset(cls, value: str) -> str:
+        ref = urlsplit(value)
+        if ref.scheme and not ref.path.startswith(("/assets/", "/media/v1/collectibles-shop/")):
+            raise ValueError("expected a collectible asset")
+        return value
+
+
+class EffectLayer(LayerSource):
     width: Dimension | None = None
     height: Dimension | None = None
     position: Position | None = None
@@ -203,13 +215,12 @@ class EffectLayer(Data):
     loop_delay: Number | None = None
     z_index: int | None = None
 
-    @field_validator("src")
-    @classmethod
-    def effect_asset(cls, value: str) -> str:
-        ref = urlsplit(value)
-        if ref.scheme and not ref.path.startswith(("/assets/", "/media/v1/collectibles-shop/")):
-            raise ValueError("expected a collectible asset")
-        return value
+
+class FrameLayer(LayerSource):
+    type: Literal["staple", "rail", "border"]
+    anchor: Literal["top", "bottom", "center"] | None = None
+    order: Literal["front", "back"] | None = None
+    responsive: bool | None = None
 
 
 class Cosmetic(Data):
@@ -230,6 +241,8 @@ class Cosmetic(Data):
     overflow_top: Number | None = None
     overflow_horizontal: Number | None = None
     effects: list[EffectLayer] | None = Field(default=None, max_length=32)
+    still: LayerSource | None = None
+    layers: list[FrameLayer] | None = Field(default=None, max_length=16)
 
     @model_validator(mode="after")
     def identified(self) -> Cosmetic:
@@ -433,7 +446,7 @@ class EmbedLayout(Data):
     modules: list[Module] = Field(default_factory=lambda: list(DEFAULT_MODULES), max_length=10)
     avatar: bool = True
     accent_color: Color | None = None
-    max_badges: int = Field(default=6, ge=0, le=32)
+    max_badges: int = Field(default=BADGE_LIMIT, ge=0, le=32)
     max_activities: int = Field(default=3, ge=0, le=10)
     # None follows the visible profile dynamically; [] explicitly selects nothing.
     badges: list[Key] | None = Field(default=None, max_length=320)
@@ -443,6 +456,12 @@ class EmbedLayout(Data):
     links: list[Link] = Field(default_factory=list, max_length=4)
     # Connected-account buttons show only their brand emoji (accounts without one keep a label).
     connection_icons_only: bool = False
+
+    @field_validator("max_badges")
+    @classmethod
+    def badge_limit(cls, value: int) -> int:
+        # Older layouts allowed up to 32; keep them readable.
+        return min(value, BADGE_LIMIT)
 
     @field_validator("modules", "badges", "activities")
     @classmethod

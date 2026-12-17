@@ -201,12 +201,22 @@ class BadgeCatalog:
             )
         return badges
 
-    def with_claims(self, badges: list[Badge], claims: list[BadgeClaim]) -> list[Badge]:
+    def with_claims(
+        self,
+        badges: list[Badge],
+        claims: list[BadgeClaim],
+        *,
+        order: list[str] | None = None,
+        follow: bool = False,
+    ) -> list[Badge]:
         """Merge extensions by id. Claims never establish ownership of a verified badge."""
         known = {b.id: b for b in badges}
+        shown = []
         for item in claims:
             if item.earned is False or item.displayed is False:
+                known.pop(item.id, None)
                 continue
+            shown.append(item.id)
             icon = _raster_hash(item.icon or item.icon_url) or _raster_hash(item.simple_icon)
             current = known.get(item.id)
             if current and current.verified:
@@ -259,7 +269,19 @@ class BadgeCatalog:
                 tier=str(item.tier) if item.tier is not None else None,
                 reported=item,
             )
-        return list(known.values())
+        if not follow or (not claims and order != []):
+            return list(known.values())
+
+        # Only order already resolved badges. Directory rows alone never grant ownership.
+        # The displayed list is authoritative (including hidden public-flag badges).
+        if order is not None:
+            allowed = set(shown)
+            return [known[k] for k in dict.fromkeys(order) if k in allowed and k in known]
+        # Legacy v2 selections sometimes omitted the private directory. Preserve the
+        # display sequence rather than promoting public flags to the start of the row.
+        if any(k.startswith("premium_tenure_") and k in known for k in shown):
+            known.pop(self.premium_def.id, None)
+        return [known[k] for k in dict.fromkeys([*shown, *known]) if k in known]
 
     def declarable_options(self) -> list[dict[str, Any]]:
         return [

@@ -7,6 +7,7 @@ import logging
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import urlsplit
 
 from ..assets.badges import BadgeCatalog
 from ..discord.cdn import Cdn
@@ -15,6 +16,7 @@ from ..discord.rest import DiscordHTTPError, DiscordRest
 from ..models.common import FieldSource, ImageRef, snowflake_to_datetime, utcnow
 from ..models.customization import Cosmetic, ImportedProfile, ProfileImport
 from ..models.profile import AvatarDecoration, DiscordUser, Nameplate, PrimaryGuild, Profile, ProfileLink
+from ..presence.bus import Event, EventBus, EventType
 from ..storage.repo import Repository, UserRecord
 
 log = logging.getLogger(__name__)
@@ -52,12 +54,14 @@ class ProfileService:
         badges: BadgeCatalog,
         rest: DiscordRest | None = None,
         cache_ttl: timedelta = timedelta(minutes=10),
+        bus: EventBus | None = None,
     ) -> None:
         self.repo = repo
         self.cdn = cdn
         self.badges = badges
         self.rest = rest
         self.cache_ttl = cache_ttl
+        self.bus = bus
         self._refreshing: dict[str, asyncio.Task[None]] = {}
 
     # ------------------------------------------------------------------ discord user cache
@@ -70,7 +74,7 @@ class ProfileService:
         if self.rest:
             try:
                 raw = sanitize_user(await self.rest.get_user(record.id))
-                await self.repo.set_discord_user(record.id, raw)
+                await self._cache_user(record, raw)
                 return normalize_user(raw)
             except DiscordHTTPError:
                 log.warning("could not fetch discord user", extra={"user_id": record.id})
@@ -83,11 +87,18 @@ class ProfileService:
         self._refreshing[user_id] = task
         task.add_done_callback(lambda _t: self._refreshing.pop(user_id, None))
 
+    async def _cache_user(self, record: UserRecord, raw: dict[str, Any]) -> None:
+        await self.repo.set_discord_user(record.id, raw)
+        # A REST refresh can be the first time we see a new guild tag.
+        if self.bus and record.public and raw != record.discord_user:
+            await self.bus.publish(Event(EventType.PROFILE, record.id))
+
     async def _refresh(self, user_id: str) -> None:
         assert self.rest is not None
         try:
             raw = sanitize_user(await self.rest.get_user(user_id))
-            await self.repo.set_discord_user(user_id, raw)
+            if record := await self.repo.get_user(user_id):
+                await self._cache_user(record, raw)
         except DiscordHTTPError as exc:
             log.warning("profile refresh failed", extra={"user_id": user_id, "status": exc.status})
         except Exception:
@@ -175,12 +186,17 @@ class ProfileService:
 
         primary_guild = None
         pg = du.primary_guild or {}
-        if not pg and extra.clan_badge:
-            guild = extra.clan_badge
-            pg = {"identity_guild_id": guild.guild_id, "tag": guild.tag, "badge": guild.badge}
+        guild = extra.clan_badge
+        if not pg and guild:
+            pg = {"identity_guild_id": guild.guild_id, "tag": guild.tag}
         if isinstance(pg, dict) and pg.get("tag") and pg.get("identity_enabled", True) is not False:
             gid = str(pg.get("identity_guild_id") or "") or None
             badge_hash = pg.get("badge")
+            if not badge_hash and guild and gid and gid == guild.guild_id:
+                # ClanBadge already checked that the path belongs to this guild.
+                badge_hash = guild.badge
+                if not badge_hash and guild.badge_url:
+                    badge_hash = urlsplit(guild.badge_url).path.rsplit("/", 1)[-1].split(".")[0]
             primary_guild = PrimaryGuild(
                 guild_id=gid,
                 tag=str(pg["tag"])[:8],
@@ -200,7 +216,8 @@ class ProfileService:
             if age:
                 badges.append(age)
         badges.extend(self.badges.declared(ov.declared_badges))
-        badges = self.badges.with_claims(badges, extra.badges)
+        order = extra.badge_directory.displayed_ids if extra.badge_directory else None
+        badges = self.badges.with_claims(badges, extra.badges, order=order, follow=extra.version == 2)
         # Never expose arbitrary collectible payloads. Preserve new public cosmetic identifiers.
         cosmetics: list[Cosmetic] = []
         for kind, raw in (du.collectibles or {}).items():

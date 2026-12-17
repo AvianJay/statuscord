@@ -318,9 +318,13 @@ uploaded and the registry is updated.
 ## Badge emoji
 
 The collector restores the registry on startup and by default uploads missing platform/status
-artwork and badges used on published profiles. Only visible badges in an enabled badge module
+artwork, guild tag icons and badges used on published profiles. A visible server tag in an enabled
+identity module uses `guild-tag-badges/{guild_id}/{badge}.png?size=128` and a registry key derived
+from both identifiers. Its visibility is independent of profile badges. Until the collector
+registers the icon, the tag remains plain text. This does not edit previously sent messages.
+Only visible badges in an enabled badge module
 are eligible. It checks up to 32 in the configured order, never the whole user badge directory.
-It fetches only bounded PNGs under Discord's `badge-icons/` or known catalog tier images
+It fetches only bounded PNGs under Discord's `guild-tag-badges/`, `badge-icons/` or known catalog tier images
 under `assets/content/`. It never uses an imported URL. Set `STATUSCORD_EMOJI_AUTO_SYNC=false`
 to restore only and require operator uploads. Rasterizing new emojis requires the `assets` extra.
 

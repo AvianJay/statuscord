@@ -111,7 +111,7 @@ class Settings(BaseSettings):
     """Application Emoji IDs for ``statuscord assets emoji``. Defaults to data_dir/emoji.json."""
 
     emoji_auto_sync: bool = True
-    """Collector uploads missing platform icons and public Discord badge artwork. False: restore only."""
+    """Collector uploads platform icons, public badges and visible guild tags. False: restore only."""
 
     # ------------------------------------------------------------------ rendering
     png_backend: PngBackend = PngBackend.NONE

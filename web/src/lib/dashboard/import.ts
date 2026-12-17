@@ -34,6 +34,8 @@ const claim = shape(badge + history + ' directory_id link next_tier leveling_ins
 	milestones: list(shape(history), 64)
 });
 const cosmetic = shape('type id asset sku_id product_id item_id name description label palette expires_at animation_type inner_width overflow_bottom overflow_top overflow_horizontal', {
+	still: shape('', { src: reference }),
+	layers: list(shape('type anchor order', { src: reference, responsive: bool }), 16),
 	effects: list(shape('width height duration start loop_delay z_index', {
 		src: reference, loop: bool, position: shape('x y')
 	}), 32)
@@ -89,7 +91,22 @@ export function available(data: Row): ImportField[] {
 	});
 }
 
-export function selected(data: DiscordImport, keys: ImportField[], excluded: string[] = []): DiscordImport {
+export function hasArtwork(value: unknown) {
+	return object(value) && (object(value.still) || [value.layers, value.effects].some(v => Array.isArray(v) && v.length));
+}
+
+export function badgeChoices(data: DiscordImport) {
+	const directory = data.badge_directory;
+	const order = object(directory) && Array.isArray(directory.displayed_ids) ? directory.displayed_ids : null;
+	const badges = new Map<string, { id: string; name: string; description: string }>();
+	for (const row of Array.isArray(data.badges) ? data.badges : []) {
+		if (!object(row) || typeof row.id !== 'string' || row.displayed === false || row.earned === false) continue;
+		badges.set(row.id, { id: row.id, name: String(row.name ?? row.id), description: String(row.description ?? '') });
+	}
+	return Array.from(new Set(order ?? badges.keys())).flatMap(id => badges.get(id) ?? []);
+}
+
+export function selected(data: DiscordImport, keys: ImportField[], excluded: string[] = [], badgeOrder?: string[]): DiscordImport {
 	const picked: DiscordImport = { version: data.version, user_id: data.user_id };
 	const profile: Row = {};
 	for (const key of available(data)) {
@@ -100,6 +117,16 @@ export function selected(data: DiscordImport, keys: ImportField[], excluded: str
 			const rows = value.filter((_, i) => !excluded.includes(`${key}:${i}`));
 			if (rows.length) picked[key] = rows;
 		} else picked[key] = value;
+	}
+	if (data.version === 2 && keys.includes('badges') && Array.isArray(picked.badges)) {
+		const rows = new Map(picked.badges.map(row => [row.id, row]));
+		const choices = badgeChoices(data).map(b => b.id);
+		const order = (badgeOrder ?? choices).filter(id => rows.has(id) && choices.includes(id));
+		picked.badges = order.map(id => rows.get(id));
+		// Import display order with the badges, not the separate private catalog or earned list.
+		if (order.length !== choices.length || (object(data.badge_directory) && Array.isArray(data.badge_directory.displayed_ids))) {
+			picked.badge_directory = { ...(object(picked.badge_directory) ? picked.badge_directory : {}), displayed_ids: order };
+		}
 	}
 	if (Object.keys(profile).length) picked.profile = { id: data.user_id, ...profile };
 	return picked;

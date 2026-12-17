@@ -82,7 +82,13 @@
   const data = response?.user_profile;
   if ((response?.user?.id != null && response.user.id !== expected) || ![response, data, cached].every(own))
     throw Error("Profile account mismatch.");
-  const card = !user && document.querySelector('[class*="user-profile-"] ' + ownAvatar)?.closest('[class*="user-profile-"]');
+  const ownCard = maybe(() => {
+    const avatar = document.querySelector(`.user-profile-popout ${ownAvatar}, .user-profile-modal ${ownAvatar}, [role="dialog"] ${ownAvatar}`);
+    const root = avatar?.closest('.user-profile-popout, .user-profile-modal, [role="dialog"]');
+    // A mutual-friends avatar inside somebody else's dialog isn't the profile owner.
+    return root && root.querySelector(`img[src^="${cdn}/avatars/"]`) === avatar ? root : undefined;
+  });
+  const card = !user && ownCard;
   if (!user && !card) throw Error("Open your own profile before exporting.");
   const fromCard = selector => card ? card.querySelector(selector)?.innerText : undefined;
   const account = response?.user;
@@ -124,7 +130,7 @@
   if (guild && /^\d{15,21}$/.test(guild_id) && (guild.identity_enabled ?? guild.identityEnabled) === true) {
     const badge = hash(guild.badge);
     output.clan_badge = compact({ guild_id, tag: text(guild.tag, 8), badge,
-      badge_url: badge && asset("clan_badge", guild_id, "icon", `${cdn}/clan-badges/${guild_id}/${badge}.png?size=64`) });
+      badge_url: badge && asset("clan_badge", guild_id, "icon", `${cdn}/guild-tag-badges/${guild_id}/${badge}.png?size=32`) });
   }
 
   // Only the two profile equipment collections seed this list, never a shop or inventory.
@@ -148,7 +154,7 @@
   equipment(account?.collectibles !== undefined ? account.collectibles : user?.collectibles);
   equipment(data?.collectibles !== undefined ? data.collectibles : cached?.collectibles);
   equip("profile_effect", data?.profile_effect ?? data?.profile_effect_id);
-  equip("profile_frame", data?.profile_frame);
+  equip("profile_frame", data?.profile_frame ?? data?.profile_frame_id);
   for (const [type, value] of [["profile_effect", cached?.profileEffect ?? cached?.profileEffectId], ["profile_frame", cached?.profileFrame]]) {
     const chosen = equipped.get(type);
     if ((!chosen && data?.collectibles === undefined && data?.[type] === undefined) ||
@@ -203,18 +209,31 @@
         add(variant, `${cdn}/media/v1/collectibles-shop/${sku}/${variant}`);
     }
     const media = get("assets");
+    const mediaURL = src => path(src) ? `${cdn}/${src.startsWith("assets/") ? "" : "assets/collectibles/"}${src}` : src;
     for (const [variant, src] of Object.entries({
       static: media?.static_image_path ?? media?.staticImagePath, animated: media?.animated_image_path ?? media?.animatedImagePath,
       video: media?.video_path ?? media?.videoPath, thumbnail: get("thumbnailPreviewSrc", "thumbnail_preview_src"),
       reduced_motion: get("reducedMotionSrc", "reduced_motion_src"), still: get("staticFrameSrc", "static_frame_src")
-    })) add(variant, path(src) ? `${cdn}/assets/collectibles/${src}` : src);
-    for (const layer of list(get("layers"))) {
+    })) {
+      const url = add(variant, mediaURL(src));
+      if (type === "profile_effect" && url && ["reduced_motion", "still"].includes(variant))
+        cosmetic.still = { src: url };
+    }
+    // Keep placement with the equipped frame itself. The optional private asset inventory
+    // must not be required to reproduce the top/bottom pieces and side rails.
+    if (type === "profile_frame") for (const layer of list(get("layers")).slice(0, 16)) {
       const layerId = key(layer?.id);
-      if (layer?.src) add(layerId, layer.src, layer);
-      else if (path(layerId) && /^\d{15,21}$/.test(sku)) add(layerId, `${cdn}/media/v1/collectibles-shop/${sku}/${layerId}/static`, layer);
+      const url = path(layerId) && /^\d{15,21}$/.test(sku)
+        ? `${cdn}/media/v1/collectibles-shop/${sku}/${layerId}/static` : mediaURL(layer?.src);
+      const src = add(layerId, url, layer);
+      if (!src || !["staple", "rail", "border"].includes(layer?.type)) continue;
+      (cosmetic.layers ??= []).push(compact({ src, type: layer.type,
+        anchor: ["top", "bottom", "center"].includes(layer.anchor) ? layer.anchor : undefined,
+        order: ["front", "back"].includes(layer.order) ? layer.order : undefined,
+        responsive: typeof layer.responsive === "boolean" ? layer.responsive : undefined }));
     }
     const effects = list(get("effects")).slice(0, 32).flatMap((layer, i) => {
-      const src = add(`effect_${i}`, layer?.src, layer) ?? path(layer?.src);
+      const src = add(`effect_${i}`, mediaURL(layer?.src ?? layer?.randomizedSources?.[0]?.src), layer);
       if (!src) return [];
       for (const alt of list(layer.randomizedSources)) add(`effect_${i}_alternate`, alt?.src);
       const pos = layer.position;
@@ -228,6 +247,51 @@
     if (kinds.includes(type)) output[type] = cosmetic;
     else if ((output.collectibles?.length ?? 0) < 32) (output.collectibles ??= []).push(cosmetic);
   }
+
+  // When the product cache is cold, read only the matching open profile, not the
+  // surrounding page. Never copy CSS, HTML, blob URLs or another product's layers.
+  function visibleArtwork(root) {
+    const frame = output.profile_frame;
+    const container = root.querySelector('[class*="profileFrameContainer_"]');
+    if (container && !frame?.layers?.length && (frame || (data?.collectibles === undefined && data?.profile_frame === undefined))) {
+      const layers = [];
+      let sku = frame?.sku_id;
+      for (const el of container.querySelectorAll('[class*="profileFrameLayer_"]')) {
+        const classes = [...el.classList].map(s => s.split("_")[0]);
+        const find = values => values.find(v => classes.includes(v));
+        const type = find(["staple", "rail", "border"]);
+        const raw = el.src || el.querySelector("img")?.src || el.style.backgroundImage.match(/^url\(["']?([^"')]+)["']?\)$/)?.[1];
+        const url = assetURL(raw?.split("?")[0]);
+        const match = url?.match(/\/media\/v1\/collectibles-shop\/(\d{15,21})\/([\w-]+)\/static$/);
+        if (!type || !match || (sku && sku !== match[1]) || layers.length >= 16) continue;
+        sku = match[1];
+        const src = asset("profile_frame", frame?.id, match[2], url, sku);
+        layers.push(compact({ type, src, anchor: find(["top", "bottom", "center"]),
+          order: find(["front", "back"]), responsive: classes.includes("responsive") }));
+      }
+      const metric = key => number(parseFloat(container.style.getPropertyValue("--custom-profile-frame-" + key)));
+      if (layers.length) output.profile_frame = compact({
+        type: "profile_frame", label: text(container.getAttribute("aria-label"), 512),
+        inner_width: metric("container-width"), overflow_horizontal: metric("overflow-horizontal"),
+        overflow_top: metric("overflow-top"), overflow_bottom: metric("overflow-bottom"),
+        ...frame, sku_id: sku, layers
+      });
+    }
+    const effect = output.profile_effect;
+    if (!effect?.effects?.length && (effect || (data?.collectibles === undefined && data?.profile_effect === undefined))) {
+      const effects = [];
+      for (const img of root.querySelectorAll('[class*="profileEffects_"] img[class*="effect_"]')) {
+        const url = assetURL(img.src?.split("?")[0]);
+        if (!url || !/\/assets\/(?:content\/[a-f0-9]{64}(?:\.\w+)?$|profile_effects\/|collectibles\/)/i.test(url)) continue;
+        const src = asset("profile_effect", effect?.id, `effect_${effects.length}`, url, effect?.sku_id);
+        effects.push({ src });
+        if (effects.length === 32) break;
+      }
+      const original = effect ?? { type: "profile_effect", asset: path(effects[0]?.src.slice(cdn.length + 1)) };
+      if (effects.length && (effect || original.asset)) output.profile_effect = { ...original, effects };
+    }
+  }
+  if (ownCard) maybe(() => visibleArtwork(ownCard));
 
   // A profile badge row is displayed. Directory rows (including tiers) can be unearned.
   const progress = (row, start) => {
@@ -255,7 +319,7 @@
     if (id?.startsWith("guild_booster_lvl")) return "guild_booster";
     return id;
   }
-  const owned = new Map(), shownByFamily = new Map(), references = [];
+  const owned = new Map(), shownByFamily = new Map(), references = [], directoryOrder = new Set();
   function badgeInfo(row, id, tier) {
     const source = assetURL(row?.icon_url ?? row?.iconSrc);
     const icon = hash(row?.icon ?? row?.icon_hash ?? row?.iconHash) ?? hash(source?.match(/\/badge-icons\/(\w+)\./)?.[1]);
@@ -290,7 +354,7 @@
     const b = row?.badge ?? row;
     if (!b || !own(b) || !own(row)) return;
     const directory_id = key(b.badge_id ?? row.badge_id ?? row.badgeId);
-    const name = key(b.id) ?? directoryNames[directory_id] ?? directory_id;
+    const name = directoryNames[directory_id] ?? key(b.id) ?? directory_id;
     if (!key(name)) return;
     const id = shownByFamily.get(family(name)) ?? name;
     const current = row.current_tier ?? b.current_tier;
@@ -310,6 +374,8 @@
     if (!earned || (!owned.has(id) && owned.size >= 256)) return;
     const displayed = owned.get(id);
     const merged = { ...badge, ...displayed, earned: true, displayed: displayed?.displayed ?? false };
+    if (row.hidden === true || b.hidden === true) merged.displayed = false;
+    if (merged.displayed && (row.owned === true || b.owned === true)) directoryOrder.add(id);
     if (merged.icon) merged.icon_url = `${cdn}/badge-icons/${merged.icon}.png`;
     if (badge.icon && displayed?.icon && badge.icon !== displayed.icon) {
       delete merged.simple_icon;
@@ -320,7 +386,12 @@
   for (const row of list(catalog)) record(row, false);
   for (const row of list(directory?.user_badges ?? directory?.earned_badges)) record(row, true);
   if (owned.size || references.length) {
-    output.badges = [...owned.values()];
+    const visible = [...owned.values()].filter(b => b.displayed);
+    // Only a complete own directory can override the public profile's ordering.
+    // Never turn a directory-only or hidden badge into a displayed badge.
+    const ordered = visible.every(b => directoryOrder.has(b.id))
+      ? [...directoryOrder].map(id => owned.get(id)).filter(b => b.displayed) : visible;
+    output.badges = [...ordered, ...[...owned.values()].filter(b => !b.displayed)];
     output.badge_directory = { displayed_ids: output.badges.filter(b => b.displayed).map(b => b.id), earned_ids: [...owned.keys()] };
     if (references.length && references.length <= 512) output.badge_directory.catalog = references;
     for (const badge of output.badges) {

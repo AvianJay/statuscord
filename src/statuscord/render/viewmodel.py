@@ -13,9 +13,11 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from ..models.customization import BADGE_LIMIT
 from ..models.presence import PLATFORM_ORDER, Activity, ActivityType, Status
 from ..models.snapshot import UserSnapshot
 from . import markdown
+from .cosmetics import ProfileArt, profile_art
 from .i18n import ENGLISH, Translator
 from .text import clean, color_hex, format_clock, format_date
 
@@ -193,6 +195,7 @@ class CardVM:
     presence_known: bool
     now_ms: int
     t: Translator = ENGLISH
+    art: ProfileArt = field(default_factory=ProfileArt)
     profile_notes: list[str] = field(default_factory=list)
     raw: dict[str, Any] = field(default_factory=dict)
 
@@ -237,7 +240,7 @@ class CardVM:
             urls.append(self.decoration.pick(animate))
         if self.server_tag:
             urls.append(self.server_tag.badge_url)
-        urls.extend(b.icon_url for b in self.badges[:24])  # do not fetch off-card badge art
+        urls.extend(b.icon_url for b in self.badges[:BADGE_LIMIT])
         if self.custom_status and self.custom_status.emoji:
             urls.append(self.custom_status.emoji.url)
         for a in self.activities:
@@ -506,6 +509,7 @@ def build_view(snapshot: UserSnapshot, *, now_ms: int | None = None, t: Translat
         theme_colors=theme_colors,
         name_colors=_names_colors(profile.display_name_styles),
         decoration=decoration,
+        art=profile_art(profile.cosmetics),
         server_tag=server_tag,
         badges=[_badge_vm(b, t) for b in profile.badges],
         bio=clean(profile.bio, 1000, multiline=True),

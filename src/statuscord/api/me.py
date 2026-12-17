@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 
+from ..assets.emoji import guild_tag_emoji_name
 from ..discord.components import activity_options
 from ..models.customization import MAX_IMPORT, MAX_LAYOUT, EmbedLayout, ProfileImport
 from ..models.settings import CONSENT_VERSION, CardConfig, ProfileOverrides, Visibility, validate_slug
@@ -237,9 +238,24 @@ async def preview_layout(
     budget: dict[str, Any] = {}
     payload = component_embed_payload(rt, snapshot, diagnostics=budget)
     options = {key: name for key, name, _ in activity_options(snapshot.presence)}
+    guild = snapshot.profile.primary_guild
+    tag_icon = guild_tag_emoji_name(guild.guild_id, guild.badge) if guild else None
+    # Draft previews never enqueue uploads. The dashboard can briefly recheck a
+    # published tag while the collector is writing the shared emoji registry.
+    pending_tag = bool(
+        tag_icon
+        and user.record.public
+        and "identity" in layout.modules
+        and "identity" in user.record.embed_layout.modules
+        and rt.settings.emoji_auto_sync
+        and rt.settings.discord_component_embed_app_emoji
+        and rt.settings.discord_application_id
+        and tag_icon not in (rt.emojis() or ())
+    )
     return _private(
         {
             "layout": layout.model_dump(mode="json"),
+            "pending_tag": pending_tag,
             "payload": payload,
             "budget": budget,
             "badges": [

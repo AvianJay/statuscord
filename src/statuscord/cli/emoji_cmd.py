@@ -351,7 +351,12 @@ def badge_url(icon: str) -> str:
 
 
 async def render_badge(fetcher: SafeImageFetcher, icon: str) -> RenderedEmoji:
-    image = await fetcher.fetch(badge_url(icon))
+    return await render_icon(fetcher, badge_emoji_name("", icon), badge_url(icon))
+
+
+async def render_icon(fetcher: SafeImageFetcher, name: str, cdn_url: str) -> RenderedEmoji:
+    """Rasterize a badge or guild tag from a locally constructed Discord CDN path."""
+    image = await fetcher.fetch(cdn_url)
     width, height = png_dimensions(image.content)
     if not (0 < width <= 1024 and 0 < height <= 1024):
         raise ValueError("invalid badge dimensions")
@@ -363,7 +368,7 @@ async def render_badge(fetcher: SafeImageFetcher, icon: str) -> RenderedEmoji:
     png = rasterize(svg, EMOJI_SIZE)
     if png_dimensions(png) != (EMOJI_SIZE, EMOJI_SIZE) or len(png) >= MAX_EMOJI_BYTES:
         raise ValueError("invalid badge PNG")
-    return RenderedEmoji(EmojiSpec(badge_emoji_name("", icon), "badge", ""), png)
+    return RenderedEmoji(EmojiSpec(name, "badge", ""), png)
 
 
 def cmd_sync(

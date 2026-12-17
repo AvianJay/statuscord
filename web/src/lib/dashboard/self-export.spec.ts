@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 // @ts-expect-error -- browser tsconfig intentionally omits Node types; this fixture runs only in Vitest
 import { runInNewContext } from 'node:vm';
-import { reviewImport } from './import.js';
+import { badgeChoices, reviewImport, selected } from './import.js';
 import source from './self-export.js.txt?raw';
 
 const user = '94490510688792576';
@@ -99,7 +99,7 @@ describe('Discord Web self export', () => {
 		expect(exported).toMatchObject({ version: 2, user_id: user, source: { build_id: '695694' },
 			profile: { id: user, bio: 'hello\n||there||', pronouns: 'they', avatar: hash, banner: hash, accent_color: 0 },
 			appearance: { display_name_styles: { font_id: 3, effect_id: 2, colors: [0, 123] } },
-			clan_badge: { guild_id: sku, tag: 'G', badge_url: `${cdn}/clan-badges/${sku}/${hash}.png?size=64` },
+			clan_badge: { guild_id: sku, tag: 'G', badge_url: `${cdn}/guild-tag-badges/${sku}/${hash}.png?size=32` },
 			nameplate: { sku_id: sku, palette: 'berry', label: 'a11y' }, avatar_decoration: { id: 'dec', sku_id: '1', expires_at: 123 },
 			profile_effect: { id: 'eff', product_id: 'product2', item_id: 'eff', sku_id: '2', effects: [{ src, loop: false, position: { x: -1, y: 2 } }] },
 			profile_frame: { sku_id: '3' }, collectibles: [{ type: 'future', id: '23' }], nitro: { since: '2026-07-01' },
@@ -126,6 +126,87 @@ describe('Discord Web self export', () => {
 		expect(data.badge_directory.catalog).toHaveLength(4);
 		expect(data.badge_directory.earned_ids).toEqual(['owned', 'explicit']);
 		expect(data.badges).toHaveLength(2);
+	});
+
+	it('keeps the saved visible badge order without importing the private directory', async () => {
+		const badges = ['hypesquad_house_2', 'game_time', 'premium_tenure_12_month_v2', 'streaming'];
+		const result = await run({
+			UserStore: self,
+			UserProfileStore: { getUserProfile: () => ({ badges: badges.map(id => ({ id })) }) },
+			BadgeDirectoryStore: { getBadges: () => [
+				{ badge_id: 1, owned: true }, { badge_id: 20, owned: true },
+				{ badge_id: 6, owned: true }, { badge_id: 19, owned: true, hidden: true },
+				{ badge_id: 21, owned: false }
+			] }
+		});
+		const data = reviewImport(result.json, user);
+		const order = [badges[2], badges[1], badges[0]];
+		expect(badgeChoices(data).map(b => b.id)).toEqual(order);
+		expect(selected(data, ['badges']).badge_directory).toEqual({ displayed_ids: order });
+		const edited = selected(data, ['badges'], [], [badges[0], badges[2]]);
+		expect(edited.badge_directory).toEqual({ displayed_ids: [badges[0], badges[2]] });
+		expect(edited.badges).toMatchObject([{ id: badges[0] }, { id: badges[2] }]);
+		expect(edited).not.toHaveProperty('assets');
+	});
+
+	it('exports equipped layers with placement, timings and still image independently of assets', async () => {
+		const glow = `${cdn}/assets/content/${'e'.repeat(64)}`;
+		const shop = `${cdn}/media/v1/collectibles-shop/${sku}`;
+		const result = await run({
+			UserStore: self,
+			UserProfileStore: { getUserProfile: () => ({ collectibles: [{ type: 1, skuId: user }, { type: 3, skuId: sku }] }) },
+			CollectiblesCategoryStore: { getProduct: (id: string) => ({ items: id === sku ? [{
+				type: 3, skuId: sku, innerWidth: 1200, overflowTop: 295, overflowBottom: 206, overflowHorizontal: 41,
+				layers: [{ id: '123', type: 'staple', order: 'front', anchor: 'top' },
+					{ id: '124', type: 'rail', order: 'back', anchor: 'center', responsive: true }]
+			}] : [{
+				type: 1, skuId: user, staticFrameSrc: `${glow}.png`,
+				effects: [{ src: glow, start: 25, duration: 1000, loop: true, loopDelay: 100, zIndex: 3 }]
+			}] }) }
+		});
+		const picked = selected(reviewImport(result.json, user), ['profile_frame', 'profile_effect']);
+		expect(picked.assets).toBeUndefined();
+		expect(picked.profile_frame).toMatchObject({
+			inner_width: 1200, overflow_top: 295, overflow_horizontal: 41, overflow_bottom: 206,
+			layers: [{ src: `${shop}/123/static`, type: 'staple', order: 'front', anchor: 'top' },
+				{ src: `${shop}/124/static`, type: 'rail', order: 'back', anchor: 'center', responsive: true }]
+		});
+		expect(picked.profile_effect).toMatchObject({
+			still: { src: `${glow}.png` }, effects: [{ src: glow, start: 25, duration: 1000, loop_delay: 100, z_index: 3 }]
+		});
+	});
+
+	it('can recover the matching open card’s frame and effect when product details are missing', async () => {
+		const avatar = { src: `${cdn}/avatars/${user}/${hash}.png` };
+		const glow = `${cdn}/assets/content/${'e'.repeat(64)}`;
+		const shop = `${cdn}/media/v1/collectibles-shop/${sku}`;
+		const frame = {
+			getAttribute: () => 'Snow',
+			style: { getPropertyValue: (key: string) => key.endsWith('container-width') ? '1200' : '41' },
+			querySelectorAll: () => [
+				{ classList: ['staple_a', 'top_b', 'front_c'], src: `${shop}/100/static` },
+				{ classList: ['rail_a', 'center_b', 'back_c'], querySelector: () => null,
+					style: { backgroundImage: `url("${shop}/101/static")` } },
+				{ classList: ['staple_a'], src: `${cdn}/media/v1/collectibles-shop/${user}/123/static` }
+			]
+		};
+		const card = {
+			querySelector: (selector: string) => selector.includes('profileFrame') ? frame : avatar,
+			querySelectorAll: () => [{ src: glow }, { src: 'https://example.org/ignore.png' }]
+		};
+		const document = { querySelector: () => Object.assign(avatar, { closest: () => card }) };
+		const client = { UserStore: self, UserProfileStore: { getUserProfile: () => ({
+			profileFrame: { skuId: sku }, profileEffect: { skuId: user }
+		}) } };
+		const data = reviewImport((await run(client, { document })).json, user);
+		expect(data.profile_frame).toMatchObject({ inner_width: 1200, layers: [
+			{ src: `${shop}/100/static`, anchor: 'top' }, { src: `${shop}/101/static`, order: 'back' }
+		] });
+		expect(data.profile_effect).toMatchObject({ effects: [{ src: glow }] });
+		card.querySelector = () => ({ src: 'someone else' });
+		const other = JSON.parse((await run(client, { document })).json);
+		expect(other.profile_frame.layers).toBeUndefined();
+		expect(other.profile_effect.effects).toBeUndefined();
 	});
 
 	it('resolves an equipped item ID only when its public catalog match is unique', async () => {

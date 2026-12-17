@@ -27,6 +27,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoes
 from markupsafe import Markup, escape
 
 from ..config import PngBackend
+from ..models.customization import BADGE_LIMIT
 from ..models.settings import CardConfig
 from ..models.snapshot import UserSnapshot
 from ..security.fetch import SafeImageFetcher
@@ -349,10 +350,26 @@ class RenderEngine:
         has_header = "header" in widgets
         width = float(tokens["width"])
         pad = 12.0 if opts.layout == "compact" else 16.0
-        per_row = max(1, int((width - 2 * pad - 6 + 2) // 24))
-        max_badges = 24 if full else (per_row if opts.layout == "compact" else per_row * 2)
-        if len(vm.badges) > max_badges:
-            max_badges -= 1  # room for the "+N" counter
+        inline_badges = header_mode == "banner" and widgets[:2] == ["header", "badges"]
+        # Static images are inlined. Bound the combined size, including repeated layers.
+        remaining = 16 * 1024 * 1024
+
+        def artwork(url: str | None) -> str | None:
+            nonlocal remaining
+            src = img(url) if url else None
+            if not src or len(src) > remaining:
+                return None
+            remaining -= len(src)
+            return src
+
+        frame_layers, effects, still = [], [], None
+        if has_header:
+            frame_layers = [(layer, src) for layer, url in vm.art.pieces if (src := artwork(url))]
+            if opts.animate:
+                effects = [(src, css) for url, css in vm.art.effects if (src := artwork(url))]
+            still = artwork(vm.art.still)
+            if not effects and not still and vm.art.effects:
+                still = artwork(vm.art.effects[0][0])
 
         avatar_sources: list[tuple[str, str]]
         if static:
@@ -414,7 +431,12 @@ class RenderEngine:
             "status_word": opts.layout == "compact" and not ("custom_status" in widgets and vm.custom_status),
             "bio_clamp": None if full else (3 if opts.layout == "compact" else 6),
             "max_activities": 4 if full else (1 if opts.layout == "compact" else 2),
-            "max_badges": max_badges,
+            "max_badges": BADGE_LIMIT,
+            "inline_badges": inline_badges,
+            "frame": vm.art.box(width) if frame_layers else None,
+            "frame_layers": frame_layers,
+            "effects": effects,
+            "still": still,
             "buttons": True,
             "show_status": True,
             "decoration": True,
@@ -466,7 +488,7 @@ class RenderEngine:
         return self._fragment(ctx)
 
     # ------------------------------------------------------------------ image inlining
-    def _static_urls(self, vm: CardVM, opts: CardOptions) -> list[str]:
+    def _static_urls(self, vm: CardVM, opts: CardOptions, *, widget: bool = False) -> list[str]:
         urls = []
         for url in vm.image_urls(opts.animate):
             if url in (vm.avatar.url, vm.avatar.static_url):
@@ -480,6 +502,8 @@ class RenderEngine:
         backdrop = self._backdrop_url(vm, True)
         if backdrop:
             urls.append(backdrop)
+        if not widget and "header" in opts.widgets:
+            urls.extend(vm.art.urls(opts.animate)[:16])
         return list(dict.fromkeys(urls))
 
     async def inline_images(self, urls: list[str]) -> dict[str, str]:
@@ -547,7 +571,7 @@ class RenderEngine:
 
     async def widget_svg(self, snapshot: UserSnapshot, name: str, opts: CardOptions) -> str:
         vm = build_view(snapshot, t=opts.t)
-        images = await self.inline_images(self._static_urls(vm, opts))
+        images = await self.inline_images(self._static_urls(vm, opts, widget=True))
         resolve = self._static_resolver(vm, opts, images)
         ctx = self._context(vm, opts, static=True, resolve=resolve)
         ctx["widget_name"] = name
@@ -585,7 +609,10 @@ class RenderEngine:
         resolve = self._static_resolver(vm, static_opts, images)
         ctx = self._context(vm, static_opts, static=True, resolve=resolve)
         fragment = self._fragment(ctx)
-        width = int(ctx["o"]["width"]) + (6 if ctx["o"]["shadow"] == "hard" else 0)
+        frame = ctx["o"]["frame"]
+        width = frame.width if frame else int(ctx["o"]["width"])
+        if ctx["o"]["shadow"] == "hard":
+            width += 6
         html = self._png_document(fragment, width, opts.t.lang, extra_css=self.png.document_css)
         return html, width
 

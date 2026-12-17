@@ -166,6 +166,7 @@ export type EmbedBlock =
 
 export interface ComponentPreview {
 	layout: ComponentLayout;
+	pending_tag: boolean;
 	payload: { component: { accent_color?: number; components: EmbedBlock[] } } | null;
 	budget: { bytes: number; components: number; media: number; text: number; omitted: string[]; reduced: string[] };
 	badges: WidgetInfo[];

@@ -10,6 +10,7 @@ import pytest
 
 from core_helpers import USER_ID, call, gateway_presence, login, seed_user
 from statuscord.api.webapp import BUILD_DIR_ENV
+from statuscord.models.customization import ProfileImport
 
 playwright = pytest.importorskip("playwright.sync_api")
 WEB_BUILD = Path(__file__).resolve().parents[2] / "web" / "build"
@@ -55,6 +56,58 @@ def page(render_client):
             yield tab
         finally:
             browser.close()
+
+
+def test_frame_overflow_and_expandable_badge_row(page, render_client):
+    client, rt = render_client
+    shop = f"https://cdn.discordapp.com/media/v1/collectibles-shop/{USER_ID}"
+    glow = "https://cdn.discordapp.com/assets/content/" + "e" * 64
+    ids = [f"event{i}" for i in range(12)]
+    imported = ProfileImport.model_validate(
+        {
+            "user_id": USER_ID,
+            "version": 2,
+            "badges": [{"id": k} for k in ids],
+            "badge_directory": {"displayed_ids": ids},
+            "profile_frame": {
+                "sku_id": USER_ID,
+                "inner_width": 1200,
+                "overflow_top": 295,
+                "overflow_bottom": 206,
+                "overflow_horizontal": 41,
+                "layers": [
+                    {"type": "staple", "anchor": "top", "order": "front", "src": f"{shop}/100/static"},
+                    {"type": "staple", "anchor": "bottom", "order": "back", "src": f"{shop}/101/static"},
+                ],
+            },
+            "profile_effect": {
+                "sku_id": USER_ID,
+                "effects": [{"src": glow}],
+                "still": {"src": glow + ".png"},
+            },
+        }
+    )
+    call(client, rt.repo.save_extra, USER_ID, imported)
+    page.goto(f"{ORIGIN}/embed/{USER_ID}?transparent=1")
+    for width in (390, 280):
+        page.set_viewport_size({"width": width, "height": 844})
+        frame = page.locator(".sc-frame").bounding_box()
+        card = page.locator(".sc-card[data-sc-transparent]").bounding_box()
+        assert frame["width"] <= width
+        assert abs(card["y"] - frame["y"] - card["width"] * 295 / 1200) <= 1
+        top = page.locator(".sc-piece--top").bounding_box()
+        bottom = page.locator(".sc-piece--bottom").bounding_box()
+        assert abs(top["y"] - frame["y"]) < 1 and abs(top["width"] - frame["width"]) < 1
+        assert abs(bottom["y"] + bottom["height"] - frame["y"] - frame["height"]) < 1
+    assert page.locator(".sc-effect.sc-anim").is_visible()
+    assert not page.locator(".sc-effect.sc-still").is_visible()
+    page.emulate_media(reduced_motion="reduce")
+    assert not page.locator(".sc-effect.sc-anim").is_visible()
+    assert page.locator(".sc-effect.sc-still").is_visible()
+    assert page.locator(".sc-badge").count() == 6
+    page.get_by_text("+6", exact=True).click()
+    assert page.locator(".sc-badge-list li:visible").count() == 12
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 @pytest.mark.skipif(not (WEB_BUILD / "200.html").is_file(), reason="Build the dashboard with npm run build")

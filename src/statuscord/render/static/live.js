@@ -104,7 +104,10 @@
         var doc = new DOMParser().parseFromString(html, "text/html");
         var card = doc.body.firstElementChild;
         if (card) {
-          self.root.replaceChildren(document.importNode(card, true));
+          var next = document.importNode(card, true);
+          var badges = next.querySelector(".sc-badge-set");
+          if (badges && self.root.querySelector(".sc-badge-set[open]")) badges.open = true;
+          self.root.replaceChildren(next);
           tick(self.root);
         }
       })

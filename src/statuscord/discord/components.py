@@ -26,7 +26,7 @@ from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from ..assets.brands import DISCORD_EMOJI_NAME
-from ..assets.emoji import badge_emoji_name, platform_emoji_name
+from ..assets.emoji import badge_emoji_name, guild_tag_emoji_name, platform_emoji_name
 from ..models.customization import safe_link, unicode_emoji
 from ..models.presence import PLATFORM_ORDER, Activity, ActivityType, Presence, Status
 from ..models.profile import Badge
@@ -182,13 +182,16 @@ def _valid_image(url: object) -> bool:
         return False
 
 
-def _identity(snapshot: UserSnapshot) -> list[str]:
+def _identity(snapshot: UserSnapshot, emojis: EmojiSource | None, opts: BuildOptions) -> list[str]:
     profile = snapshot.profile
     sub = f"@{escape_md(profile.username, 40)}"
     if profile.pronouns:
         sub += f" · {escape_md(profile.pronouns, 40)}"
-    if profile.primary_guild and profile.primary_guild.enabled and profile.primary_guild.tag:
-        sub += f" · {escape_md(profile.primary_guild.tag, 8)}"
+    guild = profile.primary_guild
+    if guild and guild.enabled and guild.tag:
+        name = guild_tag_emoji_name(guild.guild_id, guild.badge)
+        icon = _emoji(emojis, opts, name, "") if name else ""
+        sub += " · " + (icon + " " if icon else "") + escape_md(guild.tag, 8)
     return [f"## {escape_md(profile.display_name, 64)}", f"-# {sub}"]
 
 
@@ -386,7 +389,7 @@ def _embed_modules(
     if p.banner and _valid_image(p.banner.url):
         result["banner"] = [[{"type": MEDIA_GALLERY, "items": [{"media": {"url": p.banner.url}}]}]]
 
-    lines = _identity(snapshot)
+    lines = _identity(snapshot, emojis, opts)
     avatar = _thumbnail(p.avatar.static_url or p.avatar.url, None, opts) if layout.avatar else None
     result["identity"] = [[_section(lines, avatar)], [_section(lines, None)], [_text(lines[1])]]
     if snapshot.presence_known or presence.platforms:
@@ -395,9 +398,15 @@ def _embed_modules(
     if opts.app_emoji and layout.max_badges:
         by_id = {item.id: item for item in p.badges}
         selected = p.badges if layout.badges is None else [by_id[k] for k in layout.badges if k in by_id]
-        icons = [icon for badge in selected if (icon := _badge_icon(badge, emojis))][: layout.max_badges]
+        icons = [icon for badge in selected if (icon := _badge_icon(badge, emojis))]
         if icons:
-            result["badges"] = [[_text(" ".join(icons[:n]))] for n in range(len(icons), 0, -1)]
+            # Unregistered icons don't displace available ones, but once the row
+            # fills, count overflow against the profile, not the emoji inventory.
+            total = len(selected) if len(icons) >= layout.max_badges else len(icons)
+            result["badges"] = [
+                [_text(" ".join(icons[:n]) + (f" +{total - n}" if total > n else ""))]
+                for n in range(min(layout.max_badges, len(icons)), 0, -1)
+            ]
 
     if p.bio:
         # Don't truncate mid-spoiler or mid-link, which can expose text or change the destination.

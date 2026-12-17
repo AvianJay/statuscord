@@ -43,6 +43,7 @@
 <div class="sc-subline"><span class="sc-username" title="{{ t('card.username') }}">{{ vm.handle }}</span>
 {%- if vm.pronouns %}<span class="sc-dot"></span><span class="sc-pronouns" title="{{ t('card.pronouns') }}">{{ vm.pronouns }}</span>{% endif -%}
 {%- if vm.server_tag and o.server_tag %}{{ server_tag() }}{% endif -%}
+{%- if o.inline_badges %}{{ badges_row() }}{% endif -%}
 </div>
 {%- if o.inline_custom_status and vm.custom_status %}<div class="sc-status-line">{{ cs_content() }}</div>
 {%- elif o.status_word %}<div class="sc-status-line"><span class="sc-status-word">{{ status_dot(vm.status) }}{{ vm.status_label }}</span></div>{% endif -%}
@@ -63,7 +64,9 @@
 
 {%- macro badges_row() -%}
 {%- if vm.badges -%}
-<div class="sc-badges" role="list" aria-label="{{ t('widget.badges') }}">
+{%- set expand = not o.static and vm.badges|length > o.max_badges -%}
+{%- if expand %}<details class="sc-badge-set"><summary aria-label="{{ t('card.allBadges', count=vm.badges|length) }}">{% endif -%}
+<span class="sc-badges" role="list" aria-label="{{ t('widget.badges') }}">
 {%- for b in vm.badges[:o.max_badges] -%}
 {%- set bsrc = img(b.icon_url) if b.icon_url else none -%}
 <span class="sc-badge" role="listitem" title="{{ b.title }}" data-source="{{ b.source }}" data-verified="{{ 'true' if b.verified else 'false' }}">
@@ -71,7 +74,15 @@
 </span>
 {%- endfor -%}
 {%- if vm.badges|length > o.max_badges %}<span class="sc-badge-more" title="{{ t('card.moreBadges', count=vm.badges|length - o.max_badges) }}">+{{ vm.badges|length - o.max_badges }}</span>{% endif -%}
-</div>
+</span>
+{%- if expand -%}
+</summary>
+<ul class="sc-badge-list">
+{%- for b in vm.badges -%}
+<li title="{{ b.title }}">{% if b.icon_url %}<img src="{{ b.icon_url }}" alt="" loading="lazy" />{% endif %}<span>{{ b.title }}</span></li>
+{%- endfor -%}
+</ul></details>
+{%- endif -%}
 {%- endif -%}
 {%- endmacro -%}
 
@@ -119,7 +130,7 @@
 {%- endmacro -%}
 
 {%- macro section(w) -%}
-{%- if w == "badges" -%}{{ badges_row() }}
+{%- if w == "badges" and not o.inline_badges -%}{{ badges_row() }}
 {%- elif w == "custom_status" -%}
 {%- if vm.custom_status and not o.cs_elsewhere %}<section class="sc-section"><div class="sc-status-line">{{ cs_content() }}</div></section>{% endif -%}
 {%- elif w == "bio" -%}
@@ -146,6 +157,18 @@
 {%- endmacro -%}
 
 {%- macro card() -%}
+{%- if o.frame -%}
+<div class="sc-frame" style="{{ o.frame.style }}"><div class="sc-framed">
+{%- for layer, src in o.frame_layers -%}
+<div aria-hidden="true" class="sc-piece sc-piece--{{ layer.order or 'front' }} sc-piece--{{ layer.type }} sc-piece--{{ layer.anchor or 'center' }}{% if layer.responsive %} sc-piece--responsive{% endif %}">
+{%- if layer.type == 'border' -%}
+<div class="sc-tile" style="background-image:url('{{ src }}')"></div>
+{%- else -%}
+<img src="{{ src }}" alt="" />
+{%- endif -%}
+</div>
+{%- endfor -%}
+{%- endif -%}
 <div class="sc-card" data-layout="{{ o.layout }}" data-theme="{{ o.theme_id }}" data-sc-variant="{{ o.variant }}" data-sc-mode="{{ o.mode }}" data-sc-avatar-shape="{{ o.avatar_shape }}" data-sc-shadow="{{ o.shadow }}" data-sc-backdrop="{{ o.backdrop }}"{% if o.themed %} data-sc-themed="1"{% endif %}{% if o.transparent %} data-sc-transparent="1"{% endif %} data-user-id="{{ vm.user_id }}" style="{{ o.style }}">
 {%- if o.backdrop == "album" and o.backdrop_src %}<div class="sc-backdrop" aria-hidden="true"><img src="{{ o.backdrop_src }}" alt="" /></div>{% endif -%}
 <div class="sc-inner">{{ chrome() }}
@@ -158,11 +181,13 @@
 {%- for note in vm.profile_notes %}<div>{{ note }}</div>{% endfor -%}
 </details>
 {%- endif -%}
-{%- if o.full and "badges" in o.sections and vm.badges|length > o.max_badges -%}
-<details class="sc-section sc-details"><summary>{{ t('card.allBadges', count=vm.badges|length) }}</summary>
-{%- for badge in vm.badges %}<div title="{{ badge.title }}">{{ badge.name }}</div>{% endfor -%}
-</details>
+</div></div>
+{%- if o.effects or o.still -%}
+<div class="sc-profile-effects" aria-hidden="true">
+{%- for src, css in o.effects %}<img class="sc-effect sc-anim" style="{{ css }}" src="{{ src }}" alt="" />{% endfor -%}
+{%- if o.still %}<img class="sc-effect{% if o.effects %} sc-still{% endif %}" src="{{ o.still }}" alt="" />{% endif -%}
+</div>
 {%- endif -%}
 </div>
-</div></div>
+{%- if o.frame %}</div></div>{% endif -%}
 {%- endmacro -%}

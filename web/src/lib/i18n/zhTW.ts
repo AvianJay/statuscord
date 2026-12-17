@@ -98,7 +98,9 @@ export const zhTW: Messages = {
 		lead: '匯入更多徽章、個人資料配色等資訊。只會分享你選擇的欄位。',
 		method: '從 Discord 網頁版匯出',
 		how: '在 discord.com 開啟自己的個人資料。這段指令碼可選用，請先檢閱再到開發人員工具執行。它只會在本機複製 JSON。切勿貼上登入權杖或完整的 API 回應。',
-		limits: '若要包含已獲得的徽章，請先開啟徽章目錄。指令碼會在本機執行，你可以貼上結果或開啟匯出的 JSON 檔案。',
+		limits: '先開啟「自訂您的徽章」與個人資料外觀設定，再回到自己的資料卡，等效果和邊框載入後匯出。可直接貼上結果或開啟 JSON 檔案。',
+		badgeOrder: '依 Discord 的顯示順序匯入。可拖曳排序或取消勾選；卡片會顯示前 6 枚，其餘以 +N 表示。',
+		missingArt: '只有裝備資訊，沒有可顯示的圖層。請在 Discord 開啟自己的資料卡，等效果與邊框載入後重新匯出。',
 		catalog: '包含徽章目錄的中繼資料',
 		assets: '檢查 Discord CDN 上使用中的素材（最多下載 32 次）',
 		copy: '複製個人資料匯出指令碼',
@@ -124,7 +126,7 @@ export const zhTW: Messages = {
 			identity: 'Discord 名稱（不公開）', avatar: '頭像', banner: '橫幅', accent_color: '強調色',
 			appearance: '顯示名稱樣式', clan_badge: '伺服器標籤和徽章',
 			avatar_decoration: '頭像裝飾', nameplate: '名牌',
-			profile_effect: '個人資料特效', profile_frame: '個人資料外框', collectibles: '其他使用中的物品',
+			profile_effect: '個人資料效果', profile_frame: '個人資料邊框', collectibles: '其他使用中的物品',
 			connections: '公開的連結帳號', badge_directory: '徽章目錄（不公開）',
 			assets: '素材來源（不公開）', generated_at: '匯出日期（不公開）', source: '用戶端版本（不公開）'
 		}

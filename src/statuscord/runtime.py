@@ -74,7 +74,7 @@ class Runtime:
             )
         bot_rest = rest if settings.collector_configured else None
         profiles = ProfileService(
-            repo, cdn, badges, bot_rest, timedelta(seconds=settings.profile_cache_ttl_seconds)
+            repo, cdn, badges, bot_rest, timedelta(seconds=settings.profile_cache_ttl_seconds), bus
         )
         snapshots = SnapshotService(repo, store, profiles)
         monitored = MonitoredUsers()

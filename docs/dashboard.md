@@ -108,7 +108,8 @@ on space if enabled; move other important items higher. Toggle avatar separately
 Markdown and up to four HTTPS buttons with optional Unicode emoji. Visibility settings still apply.
 The built-in Discord button links to the account; the remaining slots use your custom buttons first.
 
-Six badges and three activities (including Spotify) are the initial display limits, not storage limits.
+Cards show up to six badges and a `+N` counter. Expand the row on a web card to see the full list.
+Link previews start at six badges and three activities (including Spotify), not storage limits.
 Turn off **Follow profile automatically** to select and order specific badges or apps from the visible
 snapshot. Use **Refresh presence** after changing apps. Unavailable items are skipped. The live preview
 uses the server-built payload, shows when it had to cut something, and approximates Discord typography.

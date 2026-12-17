@@ -81,6 +81,14 @@ def badge_emoji_name(badge_id: str, icon_hash: str | None = None) -> str:
     return "badge_x_" + hashlib.sha256(badge_id.encode()).hexdigest()[:24]
 
 
+def guild_tag_emoji_name(guild_id: str | None, badge: str | None) -> str | None:
+    """Key a tag by its CDN identity, independent of its mutable display text."""
+    if not re.fullmatch(r"[0-9]{15,21}", guild_id or "") or not re.fullmatch(r"[a-fA-F0-9]{32}", badge or ""):
+        return None
+    digest = hashlib.sha256(f"{guild_id}/{badge}".lower().encode()).hexdigest()
+    return "tag_i_" + digest[:24]
+
+
 def platform_emoji_name(platform: str, status: str) -> str:
     """Canonical name of a platform x status emoji, e.g. ``desktop_online`` (same as ``icons.emoji_name``)."""
     return emoji_name(platform, status)
@@ -137,7 +145,11 @@ def known_emoji_names() -> list[str]:
 def is_recognized_emoji_name(name: str, known: set[str] | frozenset[str] | None = None) -> bool:
     """A name Statuscord renders: a known name or an operator badge emoji (``badge_*``)."""
     known = known if known is not None else set(known_emoji_names())
-    return name in known or (name.startswith("badge_") and is_valid_emoji_name(name))
+    return (
+        name in known
+        or (name.startswith("badge_") and is_valid_emoji_name(name))
+        or bool(re.fullmatch(r"tag_i_[0-9a-f]{24}", name))
+    )
 
 
 # --------------------------------------------------------------------------- registry

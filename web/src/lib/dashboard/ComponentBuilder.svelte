@@ -26,22 +26,28 @@
 	let upload = $state<HTMLInputElement>();
 
 	// Send only the layout. Saved profile / visibility changes also trigger a fresh projection.
-	let query = $derived(JSON.stringify([draft, me.visibility, me.profile, me.profile_import, refresh]));
+	let query = $derived(JSON.stringify([draft, me.public, me.visibility, me.profile, me.profile_import, me.component_layout, refresh]));
 	$effect(() => {
 		const [value] = JSON.parse(query) as [ComponentLayout];
 		const abort = new AbortController();
 		busy = true;
 		error = '';
-		const timer = setTimeout(async () => {
+		let retries = 0;
+		let timer = setTimeout(loadPreview, 350);
+		async function loadPreview() {
 			try {
 				const result = await api.componentPreview(value, abort.signal);
-				if (!abort.signal.aborted) preview = result;
+				if (abort.signal.aborted) return;
+				preview = result;
+				if (result.pending_tag && retries < 3) {
+					timer = setTimeout(loadPreview, 1500 * 2 ** retries++);
+				}
 			} catch (err) {
 				if (!abort.signal.aborted) error = handleWriteError(err);
 			} finally {
 				if (!abort.signal.aborted) busy = false;
 			}
-		}, 350);
+		}
 		return () => {
 			clearTimeout(timer);
 			abort.abort();
@@ -102,7 +108,7 @@
 						{@const choices = preview?.[category] ?? []}
 						<h3>{i.modules[category]}</h3>
 						{#if category === 'badges'}
-							<label class="limit">{i.maxBadges} <input type="number" min="0" max="32" required bind:value={draft.max_badges} /></label>
+							<label class="limit">{i.maxBadges} <input type="number" min="0" max="6" required bind:value={draft.max_badges} /></label>
 						{:else}
 							<label class="limit">{i.maxActivities} <input type="number" min="0" max="10" required bind:value={draft.max_activities} /></label>
 						{/if}

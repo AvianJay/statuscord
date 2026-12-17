@@ -49,6 +49,13 @@ class Metrics:
         self.button_h = 23.0 if self.variant == "xp" else 32.0
 
 
+def _badge_width(vm: CardVM, m: Metrics) -> int:
+    count = min(len(vm.badges), m.o["max_badges"])
+    more = len(vm.badges) - count
+    counter = 10 + text_width(f"+{more}", m.fs * 0.8571, bold=True) + SLACK if more else 0
+    return math.ceil(4 + count * 24 + counter)
+
+
 def _subline_height(vm: CardVM, m: Metrics, avail: float) -> float:
     items = [text_width(vm.handle, m.fs)]
     if vm.pronouns:
@@ -60,6 +67,10 @@ def _subline_height(vm: CardVM, m: Metrics, avail: float) -> float:
         items.append(
             16 + (m.fs + 4 if vm.server_tag.badge_url else 0) + text_width(vm.server_tag.tag, m.fs, bold=True)
         )
+    badge_index = -1
+    if m.o["inline_badges"] and vm.badges:
+        badge_index = len(items)
+        items.append(_badge_width(vm, m))
     rows: list[list[int]] = [[]]
     line = 0.0
     for i, w in enumerate(items):
@@ -71,7 +82,9 @@ def _subline_height(vm: CardVM, m: Metrics, avail: float) -> float:
         else:
             rows[-1].append(i)
             line = needed
-    height = sum((m.tag_h if tag_index in row else m.body_line) for row in rows) + 2 * (len(rows) - 1)
+    height = sum(
+        max(m.tag_h if tag_index in row else m.body_line, 24 if badge_index in row else 0) for row in rows
+    ) + 2 * (len(rows) - 1)
     return max(m.subline_min, height)
 
 
@@ -132,7 +145,7 @@ def _links_height(vm: CardVM, m: Metrics, avail: float) -> float:
 def _section_height(name: str, vm: CardVM, m: Metrics, avail: float) -> float | None:
     o = m.o
     if name == "badges":
-        if not vm.badges:
+        if not vm.badges or o["inline_badges"]:
             return None
         shown = min(len(vm.badges), o["max_badges"])
         return _badges_height(shown, len(vm.badges) > shown, avail)
@@ -201,6 +214,8 @@ def estimate_card_height(vm: CardVM, o: dict[str, Any]) -> tuple[int, int]:
     total = sum(children) + 8 * (len(children) - 1) + 4
     if o["themed"]:
         total += 4
+    if frame := o["frame"]:
+        return frame.width, int(math.ceil(total + SLACK)) + frame.top + frame.bottom
     return int(m.width), int(math.ceil(total + SLACK))
 
 
@@ -238,8 +253,7 @@ def estimate_widget_size(vm: CardVM, name: str, o: dict[str, Any]) -> tuple[int,
         h = spotify_height(vm.spotify, m) if vm.spotify else m.surface_v + m.small_line
         return int(m.width), int(math.ceil(h + 2))
     if name == "badges":
-        n = min(len(vm.badges), 24)
-        if not n:
+        if not vm.badges:
             return int(14 + text_width("No badges", fs * 0.8571) + SLACK), 24
-        return 6 + n * 22 + (n - 1) * 2, 24
+        return _badge_width(vm, m), 24
     raise ValueError(f"unknown widget {name!r}")
