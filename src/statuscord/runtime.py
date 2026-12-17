@@ -140,6 +140,7 @@ class Runtime:
             await self.gateway.close()
         if self.renderer is not None and hasattr(self.renderer, "close"):
             await self.renderer.close()
+        await self.snapshots.collectibles.close()
         await self.bus.close()
         await self.store.close()
         if self.rest is not None:
@@ -151,6 +152,7 @@ class Runtime:
             try:
                 await asyncio.sleep(3600)
                 purged = await self.repo.purge_expired_sessions()
+                await self.repo.purge_collectibles()
                 if purged:
                     log.info("purged expired sessions", extra={"count": purged})
             except asyncio.CancelledError:

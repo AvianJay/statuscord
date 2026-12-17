@@ -3,10 +3,10 @@
 ## Running the exporter
 
 In the dashboard select **Copy self-export script**. Use the matching signed-in account on
-`https://discord.com`, open your profile and Badge Directory, then run the reviewed script in the
-browser console. Open badge customization and profile appearance first, then return to your
-own popout and wait for the frame and effect to load. No client modification is required.
-The script is bound to the dashboard account ID.
+`https://discord.com`, then run the reviewed script in the browser console. Opening badge
+customization first can populate the optional badge directory. Effect and frame artwork does
+not require an open profile, a warm product cache or another import. The script is bound to
+the dashboard account ID.
 
 The output is JSON, not code. The script prints it locally, tries the DevTools clipboard helper and
 then the Clipboard API. If neither succeeds it also attempts a JSON download. The resolved result
@@ -25,6 +25,28 @@ Two opt-ins at the top of the script are off by default:
   redirects or referrer. This excludes undisplayed badges and catalog entries. For successful bounded
   downloads, record actual size, MIME type, SHA-256 and, for decodable images, pixel dimensions.
   Missing assets or unavailable measurements do not invalidate the remaining profile.
+
+## Server-side collectible lookup
+
+On snapshot reads, after visibility filtering, Statuscord resolves equipped effect and frame
+SKUs from both import versions with an anonymous `GET /api/v10/collectibles-products/{sku_id}`
+on `discord.com`. Only a decimal SKU goes into the request. No account ID, credentials, cookies
+or forwarded headers are sent. No redirect is followed. A lookup never establishes ownership.
+The [product reference](https://docs.discord.food/resources/collectibles) is unofficial.
+
+The `collectible_products` SQL table holds projected metadata per SKU, not user claims, image bytes
+or purchase records. It is created automatically. Positive entries refresh after one day; failures
+back off for five minutes, retaining last-known-good metadata for at most seven days. Hidden slots
+are not resolved. The original owner import is never rewritten.
+
+In direct v10 checks, `1409978969670815795` returned two effect layers and separate static and
+reduced-motion artwork. `1574570397293088859` returned five frame layers with **named strings**
+for `type`, `anchor` and `order`. The [web client](https://discord.com/assets/web.3adfb7fe58f7cd8d.js)
+uses those strings and builds `media/v1/collectibles-shop/{sku_id}/{layer.id}/static`.
+The reference lists integers but does not assign ordinals. For a numeric representation the
+resolver matches the same layer ID in a named cached or `include_bundles=true` product response.
+Without a reliable match it skips the update rather than guessing a placement. Missing product
+IDs, item IDs and asset keys remain null; a store listing ID is not an item ID.
 
 ## Client interfaces checked
 
@@ -54,7 +76,7 @@ matching account avatar in both the account panel and the open profile.
   If product details are unavailable, the matching owner popout can supply visible frame
   geometry and images and a snapshot of active effect layers, not the full playback timeline.
   No CSS or script is copied. Selecting the effect or frame includes its layers without
-  requiring the private `assets` inventory or either opt-in. Re-export old ID-only imports.
+  requiring the private `assets` inventory or either opt-in. SKU-only imports work as-is.
 * The web client reads the badge-directory response's `badges` array into
   `BadgeDirectoryStore.getBadges(selfId)`. A directory row's numeric `badge_id` is not necessarily
   its displayed profile `id`. The exporter matches the known families, keeps the actual displayed ID

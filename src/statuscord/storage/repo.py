@@ -15,7 +15,7 @@ from ..models.customization import EmbedLayout, ProfileImport
 from ..models.settings import CardConfig, ProfileOverrides, Visibility
 from ..security.tokens import hash_token, new_token
 from .db import Database
-from .tables import ApiKeyRow, KvRow, ProfileExtrasRow, SessionRow, UserRow
+from .tables import ApiKeyRow, CollectibleRow, KvRow, ProfileExtrasRow, SessionRow, UserRow
 
 # Key/value store limits (Lanyard-compatible defaults).
 # Same limits and messages as Lanyard (lib/kv/interface.ex) so clients can reuse their error handling.
@@ -147,6 +147,26 @@ class Repository:
         async with self.db.session() as s:
             rows = await s.execute(select(UserRow.id).where(UserRow.public.is_(True)))
             return {r[0] for r in rows}
+
+    async def collectible(self, sku_id: str) -> CollectibleRow | None:
+        async with self.db.session() as s:
+            return await s.get(CollectibleRow, sku_id)
+
+    async def cache_collectible(
+        self, sku_id: str, item: dict[str, Any] | None, fetched_at: datetime, refresh_at: datetime
+    ) -> None:
+        async with self.db.session() as s, s.begin():
+            row = await s.get(CollectibleRow, sku_id)
+            if row is None:
+                s.add(CollectibleRow(sku_id=sku_id, item=item, fetched_at=fetched_at, refresh_at=refresh_at))
+            elif row.fetched_at <= fetched_at:
+                row.item, row.fetched_at, row.refresh_at = item, fetched_at, refresh_at
+
+    async def purge_collectibles(self) -> None:
+        async with self.db.session() as s, s.begin():
+            await s.execute(
+                delete(CollectibleRow).where(CollectibleRow.fetched_at < utcnow() - timedelta(days=7))
+            )
 
     async def upsert_login(
         self, user_id: str, discord_user: dict[str, Any], premium_type: int | None

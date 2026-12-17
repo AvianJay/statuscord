@@ -14,6 +14,8 @@ export interface Visibility {
 	avatar_decoration: boolean;
 	banner: boolean;
 	nameplate: boolean;
+	profile_effect: boolean;
+	profile_frame: boolean;
 	primary_guild: boolean;
 	badges: boolean;
 	bio: boolean;

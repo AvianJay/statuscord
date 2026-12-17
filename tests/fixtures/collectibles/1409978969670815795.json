@@ -1,0 +1,52 @@
+{
+  "sku_id": "1409978969670815795",
+  "type": 1,
+  "name": "Blast Off",
+  "store_listing_id": "1409978969670815795",
+  "summary": "Light up your profile with a jet-fueled burst of motion.",
+  "items": [
+    {
+      "type": 1,
+      "sku_id": "1409978969670815795",
+      "title": "Blast Off",
+      "description": "Show this effect when others view your profile.",
+      "accessibilityLabel": "Show this effect when others view your profile.",
+      "animationType": 1,
+      "staticFrameSrc": "https://cdn.discordapp.com/assets/content/f2865fa070e5a4b90d75044d695587ad3f15f29d01d79c462a900d2c9d76bba1",
+      "thumbnailPreviewSrc": "https://cdn.discordapp.com/assets/content/15d4ee817f281d45c8060349acaa5855c5321564594b30ca61913acb88e67e00",
+      "reducedMotionSrc": "https://cdn.discordapp.com/assets/content/7a7173a103bd32107c451319a6f5fb7bf015de212587e843fceab4c0dffdb198",
+      "effects": [
+        {
+          "src": "https://cdn.discordapp.com/assets/content/00f3f29848f11b215e277e10320a6a5c4428bee49bd7c9db5493280b4358e186",
+          "loop": false,
+          "height": 880,
+          "width": 450,
+          "duration": 2000,
+          "start": 0,
+          "loopDelay": 0,
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "zIndex": 100,
+          "randomizedSources": []
+        },
+        {
+          "src": "https://cdn.discordapp.com/assets/content/aba3fdf9a8c4c9d35f9d4b35a9a81ddde2ba3a86c5d6159e7ee4fbfff084c532",
+          "loop": true,
+          "height": 880,
+          "width": 450,
+          "duration": 3000,
+          "start": 2000,
+          "loopDelay": 0,
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "zIndex": 101,
+          "randomizedSources": []
+        }
+      ]
+    }
+  ]
+}

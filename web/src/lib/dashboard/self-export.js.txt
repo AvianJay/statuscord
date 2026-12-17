@@ -1,4 +1,4 @@
-// Statuscord v2 | Run once in Discord Web, after opening your own profile and Badge Directory.
+// Statuscord v2 | Run once in Discord Web. The server can resolve equipped effect and frame SKUs.
 // Optional: change either flag below to true. No uploads, account changes or stored state.
 (async () => {
   "use strict";

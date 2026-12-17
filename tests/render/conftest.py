@@ -36,6 +36,7 @@ from statuscord.models import (
 )
 from statuscord.runtime import Runtime
 from statuscord.security.fetch import SafeImageFetcher
+from statuscord.services.collectibles import CollectibleResolver
 
 USER_ID = "94490510688792576"
 NOW_MS = 1765800100000
@@ -227,6 +228,9 @@ def render_settings(tmp_path: Path, **overrides: Any) -> Settings:
 
 def _client(tmp_path: Path, **overrides: Any) -> Iterator[tuple[TestClient, Runtime]]:
     rt = Runtime.build(render_settings(tmp_path, **overrides))
+    rt.snapshots.collectibles = CollectibleResolver(
+        rt.repo, transport=httpx.MockTransport(lambda request: httpx.Response(404))
+    )
     app = create_app(runtime=rt)
     rt.renderer.fetcher = offline_fetcher()
     with TestClient(app) as client:

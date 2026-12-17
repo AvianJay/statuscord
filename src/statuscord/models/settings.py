@@ -43,6 +43,8 @@ class Visibility(StrictModel):
     avatar_decoration: bool = True
     banner: bool = True
     nameplate: bool = True
+    profile_effect: bool = True
+    profile_frame: bool = True
     primary_guild: bool = True
     badges: bool = True
     bio: bool = True

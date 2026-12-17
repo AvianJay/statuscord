@@ -29,6 +29,8 @@
 		'banner',
 		'avatar_decoration',
 		'nameplate',
+		'profile_effect',
+		'profile_frame',
 		'primary_guild',
 		'badges',
 		'bio',

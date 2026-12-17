@@ -54,6 +54,16 @@ class ProfileExtrasRow(Base):
     embed_layout: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
 
+class CollectibleRow(Base):
+    """Public catalog metadata, never equipment/ownership or an account's import."""
+
+    __tablename__ = "collectible_products"
+    sku_id: Mapped[str] = mapped_column(String(21), primary_key=True)
+    item: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    fetched_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    refresh_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
 class ApiKeyRow(Base):
     __tablename__ = "api_keys"
 

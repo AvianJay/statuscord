@@ -3,31 +3,10 @@
 from __future__ import annotations
 
 import math
-import re
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
 
+from ..discord.collectibles import artwork_url
 from ..models.customization import Cosmetic, EffectLayer, FrameLayer
-
-CDN = "https://cdn.discordapp.com/"
-_RASTER = r"(?:png|apng|webp|gif|jpe?g)"
-
-
-def _artwork(item: Cosmetic, src: str) -> str | None:
-    """Rebuild only known image routes. No submitted host, query or arbitrary path."""
-    key = urlsplit(src).path.lstrip("/")
-    if ".." in key or "//" in key:
-        return None
-    if re.fullmatch(rf"assets/content/[a-fA-F0-9]{{64}}(?:\.{_RASTER})?", key):
-        return CDN + key
-    if re.fullmatch(rf"assets/(?:profile_effects|collectibles)/[\w./-]+\.{_RASTER}", key, re.ASCII):
-        return CDN + key
-    shop = re.fullmatch(
-        r"media/v1/collectibles-shop/([0-9]{15,21})/(?:[\w-]+/)?(static|animated)", key, re.ASCII
-    )
-    if shop and item.sku_id == shop[1]:
-        return CDN + key
-    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +54,7 @@ class ProfileArt:
     pieces: list[tuple[FrameLayer, str]] = field(default_factory=list)
     effects: list[tuple[str, str]] = field(default_factory=list)
     still: str | None = None
+    reduced_motion: str | None = None
 
     def box(self, width: float) -> FrameBox | None:
         if not self.frame or not self.pieces:
@@ -89,6 +69,8 @@ class ProfileArt:
         urls = [url for _, url in self.pieces]
         if animate and self.effects:
             urls.extend(url for url, _ in self.effects)
+            if fallback := self.reduced_motion or self.still:
+                urls.append(fallback)
         elif self.still:
             urls.append(self.still)
         elif self.effects:
@@ -101,11 +83,18 @@ def profile_art(items: list[Cosmetic]) -> ProfileArt:
     for item in items:
         if item.type == "profile_frame" and not art.frame:
             art.frame = item
-            art.pieces = [(layer, url) for layer in item.layers or [] if (url := _artwork(item, layer.src))]
+            art.pieces = [
+                (layer, url) for layer in item.layers or [] if (url := artwork_url(item.sku_id, layer.src))
+            ]
         if item.type == "profile_effect" and not (art.effects or art.still):
-            art.still = _artwork(item, item.still.src) if item.still else None
+            still = item.static_frame_src or (item.still.src if item.still else item.reduced_motion_src)
+            art.still = artwork_url(item.sku_id, still) if still else None
+            if item.reduced_motion_src:
+                art.reduced_motion = artwork_url(item.sku_id, item.reduced_motion_src)
             layers = sorted(item.effects or [], key=lambda layer: layer.z_index or 0)
             art.effects = [
-                (url, _effect_style(layer)) for layer in layers if (url := _artwork(item, layer.src))
+                (url, _effect_style(layer))
+                for layer in layers
+                if (url := artwork_url(item.sku_id, layer.src))
             ]
     return art

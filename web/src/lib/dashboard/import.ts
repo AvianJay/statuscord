@@ -33,9 +33,10 @@ const claim = shape(badge + history + ' directory_id link next_tier leveling_ins
 	displayed: bool, earned: bool, icon_url: cdn, simple_icon: reference, artwork: reference,
 	milestones: list(shape(history), 64)
 });
-const cosmetic = shape('type id asset sku_id product_id item_id name description label palette expires_at animation_type inner_width overflow_bottom overflow_top overflow_horizontal', {
+const cosmetic = shape('type id asset sku_id product_id item_id store_listing_id name description label palette expires_at animation_type inner_width overflow_bottom overflow_top overflow_horizontal', {
+	static_frame_src: cdn, reduced_motion_src: cdn, thumbnail_preview_src: cdn,
 	still: shape('', { src: reference }),
-	layers: list(shape('type anchor order', { src: reference, responsive: bool }), 16),
+	layers: list(shape('id type anchor order', { src: reference, responsive: bool }), 16),
 	effects: list(shape('width height duration start loop_delay z_index', {
 		src: reference, loop: bool, position: shape('x y')
 	}), 32)
@@ -92,7 +93,9 @@ export function available(data: Row): ImportField[] {
 }
 
 export function hasArtwork(value: unknown) {
-	return object(value) && (object(value.still) || [value.layers, value.effects].some(v => Array.isArray(v) && v.length));
+	return object(value) && ((typeof value.sku_id === 'string' && /^[1-9]\d{14,19}$/.test(value.sku_id))
+		|| object(value.still) || !!value.static_frame_src || !!value.reduced_motion_src
+		|| [value.layers, value.effects].some(v => Array.isArray(v) && v.length));
 }
 
 export function badgeChoices(data: DiscordImport) {

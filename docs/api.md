@@ -210,6 +210,10 @@ account; if supplied, both must match. Version 1 still accepts top-level `bio`, 
   `inner_width`, `overflow_top`, `overflow_bottom`, `overflow_horizontal` and up to 16 `layers`
   with `src`, `type` (`staple`, `rail`, `border`), optional `order` (`front`, `back`),
   `anchor` (`top`, `bottom`, `center`) and boolean `responsive`.
+  The public `cosmetics` projection resolves visible frame and effect SKUs automatically, including
+  previously saved imports. It preserves `store_listing_id`, frame layer `id`, `static_frame_src`,
+  `reduced_motion_src` and `thumbnail_preview_src` when supplied by Discord. Visibility flags
+  `profile_frame` and `profile_effect` are independent of `nameplate`.
 - ≤32 `connections` (`type`, `name`, optional public `id` and canonical profile `url`); ≤8
   `links` (`label`, HTTPS `url`, optional Unicode `emoji`). A supplied connection URL must agree
   with the server's service-specific public URL builder.

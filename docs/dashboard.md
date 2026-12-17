@@ -77,7 +77,7 @@ tests exercise the actual server protocol. No live Discord login, uploads or dep
 ## Profile import (optional)
 
 1. Sign in, open **Dashboard → Profile import**, and expand **Export from Discord Web**. Inspect the
-   script before using it. Open **your own** profile and Badge Directory on discord.com. Run the script only if you understand
+   script before using it. Sign in to **your own** account on discord.com. Run the script only if you understand
    it and your client allows it. Never disable browser protections, paste a token, or provide a network log.
 2. The snippet checks the current account and creates version 2 JSON locally. Review the clipboard contents
    in a local editor. If copying fails, use the console output or downloaded JSON. The snippet does not
@@ -90,8 +90,8 @@ tests exercise the actual server protocol. No live Discord login, uploads or dep
 4. Manual profile edits take priority over imported bio, pronouns, theme and links. Clearing an override
    exposes the underlying imported value again. To hide a field use **Visibility**. Badges include Nitro
    and boost history. Links include connected accounts and custom preview links. Bio also governs custom
-   preview Markdown. Avatar decoration and Nameplate control those items, and both must be visible to
-   expose other equipped collectibles. Theme colors are
+   preview Markdown. Profile effect and Profile frame have independent visibility switches. Neither
+   requires Nameplate or Avatar decoration. Other unknown collectibles still require both. Theme colors are
    part of public styling. The Discord identity button is not a user-provided link.
 
 No client modification is required. This is a one-time export: run it again after changing your profile.

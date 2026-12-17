@@ -157,6 +157,8 @@ def test_v2_roundtrip_and_visibility(owner):
         badges=False,
         nameplate=False,
         avatar_decoration=False,
+        profile_effect=False,
+        profile_frame=False,
         bio=False,
         pronouns=False,
         banner=False,
@@ -362,5 +364,11 @@ def test_cosmetic_layers_transparency_motion_and_visibility(owner, render_client
         assert "data:image/png;base64," in document and CDN not in document
     for gate in ("nameplate", "avatar_decoration"):
         assert client.put("/api/me/visibility", json={gate: False}, headers=headers).is_success
-        hidden = client.get(path).text
-        assert shop not in hidden and art not in hidden and still not in hidden
+        visible = client.get(path).text
+        assert shop in visible and art in visible and still in visible
+    assert client.put("/api/me/visibility", json={"profile_effect": False}, headers=headers).is_success
+    hidden = client.get(path).text
+    assert shop in hidden and art not in hidden and still not in hidden
+    assert client.put("/api/me/visibility", json={"profile_frame": False}, headers=headers).is_success
+    hidden = client.get(path).text
+    assert shop not in hidden and art in hidden and still in hidden

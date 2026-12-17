@@ -1,0 +1,55 @@
+{
+  "sku_id": "1574570397293088859",
+  "type": 3,
+  "name": "A Long Winter's Nap",
+  "store_listing_id": "1574570397293088859",
+  "summary": "Elevate and wrap your profile with a frame.",
+  "items": [
+    {
+      "type": 3,
+      "sku_id": "1574570397293088859",
+      "label": "A white arctic fox naps curled up on a snowdrift atop the frame, with a frosty snowbank along the bottom.",
+      "layers": [
+        {
+          "id": "1574570793973711009",
+          "type": "staple",
+          "order": "front",
+          "anchor": "top",
+          "responsive": false
+        },
+        {
+          "id": "1574570799858196571",
+          "type": "staple",
+          "order": "front",
+          "anchor": "bottom",
+          "responsive": false
+        },
+        {
+          "id": "1574570805956845639",
+          "type": "rail",
+          "order": "back",
+          "anchor": "center",
+          "responsive": true
+        },
+        {
+          "id": "1574570810100940934",
+          "type": "staple",
+          "order": "back",
+          "anchor": "top",
+          "responsive": false
+        },
+        {
+          "id": "1574570815117070346",
+          "type": "staple",
+          "order": "back",
+          "anchor": "bottom",
+          "responsive": false
+        }
+      ],
+      "inner_width": 1200,
+      "overflow_top": 295,
+      "overflow_bottom": 206,
+      "overflow_horizontal": 41
+    }
+  ]
+}

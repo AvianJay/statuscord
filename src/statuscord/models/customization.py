@@ -217,6 +217,7 @@ class EffectLayer(LayerSource):
 
 
 class FrameLayer(LayerSource):
+    id: Snowflake | None = None
     type: Literal["staple", "rail", "border"]
     anchor: Literal["top", "bottom", "center"] | None = None
     order: Literal["front", "back"] | None = None
@@ -229,6 +230,7 @@ class Cosmetic(Data):
     sku_id: Key | None = None
     product_id: Key | None = None
     item_id: Key | None = None
+    store_listing_id: Snowflake | None = None
     asset: AssetPath | None = None
     name: Text | None = None
     description: Description | None = None
@@ -242,6 +244,9 @@ class Cosmetic(Data):
     overflow_horizontal: Number | None = None
     effects: list[EffectLayer] | None = Field(default=None, max_length=32)
     still: LayerSource | None = None
+    static_frame_src: AssetURL | None = None
+    reduced_motion_src: AssetURL | None = None
+    thumbnail_preview_src: AssetURL | None = None
     layers: list[FrameLayer] | None = Field(default=None, max_length=16)
 
     @model_validator(mode="after")

@@ -147,14 +147,18 @@ def filter_profile(profile: Profile, vis: Visibility) -> Profile:
                 )
                 for badge in profile.badges
             ]
-    # Conservative group gate: unknown cosmetic kinds cannot bypass a hidden decoration.
-    if not (vis.avatar_decoration and vis.nameplate):
-        update["cosmetics"] = []
+    # Equipped profile art has its own gates. Unknown kinds retain the conservative group gate.
+    slots = {"profile_effect": vis.profile_effect, "profile_frame": vis.profile_frame}
+    other = vis.avatar_decoration and vis.nameplate
+    if not (other and all(slots.values())):
+        update["cosmetics"] = [item for item in profile.cosmetics if slots.get(item.type, other)]
         if "collectibles" not in raw_drop:
             raw_drop.append("collectibles")
     if not update:
         return profile
-    update["sources"] = {k: v for k, v in profile.sources.items() if k not in update}
+    update["sources"] = {
+        k: v for k, v in profile.sources.items() if k not in update or (k == "cosmetics" and update[k])
+    }
     filtered = profile.model_copy(update=update)
     if profile.discord_user is not None and raw_drop:
         du = profile.discord_user.model_copy(deep=True)
@@ -164,6 +168,13 @@ def filter_profile(profile: Profile, vis: Visibility) -> Profile:
                 du.public_flags = 0
             elif key in ("banner", "avatar_decoration_data", "collectibles", "primary_guild"):
                 setattr(du, key, None)
+        if "collectibles" in raw_drop and other and profile.discord_user.collectibles:
+            # Keep the nameplate available to Lanyard clients, never hidden slots or unrecognized keys.
+            visible = {
+                k: v for k, v in profile.discord_user.collectibles.items() if k == "nameplate" or slots.get(k)
+            }
+            if visible:
+                du.collectibles = du.raw["collectibles"] = visible
         filtered.discord_user = du
     else:
         filtered.discord_user = profile.discord_user

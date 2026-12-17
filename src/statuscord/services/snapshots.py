@@ -8,6 +8,7 @@ from ..models.snapshot import UserSnapshot
 from ..presence.store import PresenceStore
 from ..privacy.visibility import filter_kv, filter_presence, filter_profile
 from ..storage.repo import Repository, UserRecord
+from .collectibles import CollectibleResolver
 from .profiles import ProfileService
 
 
@@ -16,6 +17,7 @@ class SnapshotService:
         self.repo = repo
         self.store = store
         self.profiles = profiles
+        self.collectibles = CollectibleResolver(repo)
 
     async def resolve(self, ident: str) -> UserRecord | None:
         """Find a user by Discord ID or custom profile slug (``@`` prefix allowed)."""
@@ -49,6 +51,7 @@ class SnapshotService:
                     "markdown": layout.markdown if vis.bio else "",
                 }
             )
+        profile = await self.collectibles.enrich(profile)
         return UserSnapshot(
             user_id=record.id,
             profile=profile,

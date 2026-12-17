@@ -367,7 +367,7 @@ class RenderEngine:
             frame_layers = [(layer, src) for layer, url in vm.art.pieces if (src := artwork(url))]
             if opts.animate:
                 effects = [(src, css) for url, css in vm.art.effects if (src := artwork(url))]
-            still = artwork(vm.art.still)
+            still = artwork(vm.art.reduced_motion if effects and vm.art.reduced_motion else vm.art.still)
             if not effects and not still and vm.art.effects:
                 still = artwork(vm.art.effects[0][0])
 

@@ -61,8 +61,8 @@ an override. These parameters affect presentation only; they **cannot** reveal f
   device icons and custom status are incorporated into it.
 * `transparent=1` requests a transparent background on supporting themes. `animate=0` requests still
   assets. PNG always uses still mode.
-* Cards with a header also show imported profile frames and effects when both Avatar decoration
-  and Nameplate are visible. Frames reserve transparent canvas space outside the card; effects are
+* Cards with a header show visible profile frames and effects, independently of Nameplate and
+  Avatar decoration. Frames reserve transparent canvas space outside the card; effects are
   clipped to the card and honor reduced motion. Discord text components use emoji for the server
   tag and badges, not the web card's image overlays.
 * Badges instead accept `label`, `style=flat|flat-square|for-the-badge` and a comma-separated `show`
