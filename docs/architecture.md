@@ -113,7 +113,7 @@ raw Discord objects used for Lanyard compatibility are filtered with the same ru
 | `wss://…/socket` | Lanyard WebSocket protocol (op 0–3) + extensions (`?format=statuscord`, op 4 unsubscribe, `?compression=zlib_json`) |
 | `/@{slug}`, `/u/{id}` | Public profile page (Open Graph + Component Embed + oEmbed discovery) |
 | `/embed/{id}` | Live iframe |
-| `/card/{id}.svg`, `/card/{id}.png` | Cards (SVG via foreignObject with inlined images; PNG via headless Chromium) |
+| `/card/{id}.svg`, `/card/{id}.png` | Cards (SVG via foreignObject with inlined images; PNG via headless Chromium or the Takumi CLI) |
 | `/badge/{id}.svg`, `/widget/{id}/{name}.{svg,html}` | Compact badge, individual widgets |
 | `/dashboard`, `/studio` | SvelteKit SPA (OAuth2 login) |
 | `/auth/login`, `/auth/callback`, `/auth/logout` | Discord OAuth2 |
@@ -193,7 +193,7 @@ the data themselves (always labelled as user-provided).
 | Gateway | discord.py ≥ 2.6 as transport + raw dispatch tap | Battle-tested connection management; raw payloads preserve fields discord.py does not model (`vr`, `embedded`, new activity fields). |
 | Storage | SQLite (aiosqlite, WAL) via SQLAlchemy 2 | Zero-ops default; any async SQLAlchemy URL works (e.g. PostgreSQL). Startup creates missing tables including `profile_extras`; existing tables are not altered. |
 | Real-time state | In-process by default; Redis/Valkey when API and collector run separately | No infrastructure unless scaling requires it. |
-| Rendering | Jinja2 HTML/CSS as the single card implementation; SVG = same HTML in `<foreignObject>` with inlined images; PNG = headless Chromium (optional) | One layout source → consistent output; Chromium only in the `full` image. |
+| Rendering | Jinja2 HTML/CSS as the single card implementation; SVG = same HTML in `<foreignObject>` with inlined images; PNG = headless Chromium or the native Takumi CLI (optional) | One layout source → consistent output; Chromium only in the `full` image. |
 | Frontend | SvelteKit SPA (adapter-static) served by FastAPI | No Node server in production; public pages stay server-rendered for crawlers. |
 | Deployment | Docker (slim / full), compose with optional Cloudflare Tunnel and split roles | Matches "self-hosted behind a reverse proxy". |
 

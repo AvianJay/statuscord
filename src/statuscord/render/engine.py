@@ -7,7 +7,8 @@ Data flow::
     CardVM + CardOptions ──► Jinja (_card.html.j2) ──► XHTML fragment
         ├─ HTML pages / embeds: fragment + /static/card.css + /static/live.js
         ├─ SVG: images inlined as data: URIs (SafeImageFetcher) + CSS inlined, in <foreignObject>
-        └─ PNG: the SVG-equivalent document rasterised by headless Chromium (network blocked)
+        └─ PNG: the same document rasterised by headless Chromium (network blocked) or by the
+              native Takumi CLI (no browser; never fetches, reads no files) — STATUSCORD_PNG_BACKEND
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from urllib.parse import urlencode, urlsplit
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 from markupsafe import Markup, escape
 
+from ..config import PngBackend
 from ..models.settings import CardConfig
 from ..models.snapshot import UserSnapshot
 from ..security.fetch import SafeImageFetcher
@@ -34,6 +36,7 @@ from .cache import TTLCache
 from .i18n import ENGLISH, LANGUAGES, Translator
 from .layout import estimate_card_height, estimate_widget_size
 from .png import ChromiumRasterizer, PngUnavailable
+from .takumi import TakumiRasterizer, configured_fonts
 from .text import clean
 from .themes import (
     ATTRIBUTE_TOKENS,
@@ -170,10 +173,17 @@ class RenderEngine:
             concurrency=8,
         )
         self.cache = TTLCache(ttl=float(max(0, self.settings.render_cache_ttl_seconds)))
-        self.png = ChromiumRasterizer(
-            executable=self.settings.chromium_executable,
-            max_concurrency=max(1, self.settings.render_max_concurrency),
-        )
+        self.png: ChromiumRasterizer | TakumiRasterizer = self._rasterizer()
+
+    def _rasterizer(self) -> ChromiumRasterizer | TakumiRasterizer:
+        concurrency = max(1, self.settings.render_max_concurrency)
+        if self.settings.png_backend == PngBackend.TAKUMI:
+            return TakumiRasterizer(
+                executable=self.settings.takumi_executable,
+                fonts=configured_fonts(self.settings.takumi_fonts),
+                max_concurrency=concurrency,
+            )
+        return ChromiumRasterizer(executable=self.settings.chromium_executable, max_concurrency=concurrency)
 
     # ------------------------------------------------------------------ static assets
     @staticmethod
@@ -540,28 +550,41 @@ class RenderEngine:
     # ------------------------------------------------------------------ PNG
     @property
     def png_enabled(self) -> bool:
-        return self.settings.png_backend.value == "chromium"
+        return self.settings.png_backend != PngBackend.NONE
 
-    def _png_document(self, fragment: Markup, width: int, lang: str) -> str:
+    def _png_document(self, fragment: Markup, width: int, lang: str, *, extra_css: str = "") -> str:
+        extra = f"<style>{extra_css}</style>" if extra_css else ""
         return (
             f'<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8" />'
             "<style>html,body{margin:0;padding:0;background:transparent}</style>"
-            f"<style>{self.card_css}</style></head><body>"
+            f"<style>{self.card_css}</style>{extra}</head><body>"
             f'<div class="sc-root sc-static" style="display:inline-block;width:{width}px">{fragment}</div>'
             "</body></html>"
         )
 
-    async def card_png(self, snapshot: UserSnapshot, opts: CardOptions) -> bytes:
-        if not self.png_enabled:
-            raise PngUnavailable("PNG rendering is disabled on this server")
-        vm = build_view(snapshot, t=opts.t)
-        images = await self.inline_images(self._static_urls(vm, opts))
-        resolve = self._static_resolver(vm, opts, images)
+    async def png_document(
+        self, snapshot: UserSnapshot, opts: CardOptions, *, now_ms: int | None = None
+    ) -> tuple[str, int]:
+        """The self-contained document every PNG backend rasterises, and its CSS width.
+
+        PNGs are always still frames, so images are collected *and* rendered with ``animate=False``
+        (static avatar, banner and decoration URLs); every image is inlined as a ``data:`` URI.
+        """
+        vm = build_view(snapshot, now_ms=now_ms, t=opts.t)
         static_opts = replace(opts, animate=False)
+        images = await self.inline_images(self._static_urls(vm, static_opts))
+        resolve = self._static_resolver(vm, static_opts, images)
         ctx = self._context(vm, static_opts, static=True, resolve=resolve)
         fragment = self._fragment(ctx)
         width = int(ctx["o"]["width"]) + (6 if ctx["o"]["shadow"] == "hard" else 0)
-        return await self.png.render(self._png_document(fragment, width, opts.t.lang), width)
+        html = self._png_document(fragment, width, opts.t.lang, extra_css=self.png.document_css)
+        return html, width
+
+    async def card_png(self, snapshot: UserSnapshot, opts: CardOptions) -> bytes:
+        if not self.png_enabled:
+            raise PngUnavailable("PNG rendering is disabled on this server")
+        html, width = await self.png_document(snapshot, opts)
+        return await self.png.render(html, width)
 
     # ------------------------------------------------------------------ badge
     def badge_svg(

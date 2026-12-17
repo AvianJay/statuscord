@@ -37,7 +37,6 @@
   font-size: var(--sc-font-size);
   line-height: 1.2857;
   text-align: left;
-  word-wrap: break-word;
   overflow-wrap: anywhere;
 }
 .sc-card::after {
@@ -324,7 +323,7 @@
 .sc-card[data-sc-variant="terminal"] .sc-badges, .sc-card[data-sc-variant="terminal"] .sc-tag, .sc-card[data-sc-variant="terminal"] .sc-link-chip, .sc-card[data-sc-variant="terminal"] .sc-btn { border-radius: 2px; }
 .sc-card[data-sc-variant="terminal"] .sc-progress { height: 8px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--sc-track) 0, var(--sc-track) 5px, transparent 5px, transparent 7px); }
 .sc-card[data-sc-variant="terminal"] .sc-progress-fill { border-radius: 0; background: repeating-linear-gradient(90deg, var(--sc-progress) 0, var(--sc-progress) 5px, transparent 5px, transparent 7px); }
-.sc-card[data-sc-variant="terminal"] .sc-avatar image { filter: grayscale(1) contrast(1.15) sepia(1) hue-rotate(80deg) saturate(2.2) brightness(.95); }
+.sc-card[data-sc-variant="terminal"] .sc-avatar { filter: grayscale(1) contrast(1.15) sepia(1) hue-rotate(80deg) saturate(2.2) brightness(.95); }
 
 /* ------------------------------------------------------------------ variant: Windows XP */
 .sc-card[data-sc-variant="xp"] { border-radius: var(--sc-radius) var(--sc-radius) 0 0; }

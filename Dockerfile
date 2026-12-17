@@ -3,6 +3,7 @@
 # Statuscord container image.
 #   docker build -t statuscord .                          # slim image (no PNG rendering)
 #   docker build -t statuscord:full --target full .       # + headless Chromium for PNG cards / OG images
+#   docker build -t statuscord:takumi --target takumi .   # + native Takumi CLI for PNG cards (no browser)
 #
 # Configuration is entirely through STATUSCORD_* environment variables (see examples/statuscord.conf).
 
@@ -62,6 +63,64 @@ RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
  && apt-get update && apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji \
  && rm -rf /var/lib/apt/lists/* && chmod -R a+rX /opt/playwright
 USER statuscord
+
+# ---------------------------------------------------------------------------- Takumi CLI + fonts (PNG, no browser)
+# Prebuilt static (musl) takumi binary from the pinned GitHub release, verified by SHA-256, plus the Noto
+# fonts the card font stacks name. takumi never reads system fonts, so only these files are shipped.
+FROM python:${PYTHON_VERSION}-slim AS takumi-assets
+ARG TARGETARCH
+ARG TAKUMI_VERSION=0.3.4
+ARG TAKUMI_SHA256_AMD64=9921abc55b4bdf261782065fd90bb71d18087fa89b3bdd12eed104150886506c
+ARG TAKUMI_SHA256_ARM64=b66d54b3b2d9aeb4b0b4e90d5ce393e97d1aa84993e4d09fec7969916315423d
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji \
+ && rm -rf /var/lib/apt/lists/*
+RUN python <<'EOF'
+import hashlib, io, os, shutil, tarfile, urllib.request
+arch = os.environ.get("TARGETARCH") or {"x86_64": "amd64", "aarch64": "arm64"}[os.uname().machine]
+triple, digest = {
+    "amd64": ("x86_64-unknown-linux-musl", os.environ["TAKUMI_SHA256_AMD64"]),
+    "arm64": ("aarch64-unknown-linux-musl", os.environ["TAKUMI_SHA256_ARM64"]),
+}[arch]
+version = os.environ["TAKUMI_VERSION"]
+url = f"https://github.com/kane50613/takumi/releases/download/takumi-cli%40{version}/takumi-{triple}.tar.gz"
+data = urllib.request.urlopen(url, timeout=120).read()
+if hashlib.sha256(data).hexdigest() != digest:
+    raise SystemExit(f"takumi {version} ({triple}): SHA-256 mismatch")
+os.makedirs("/opt/takumi/bin"); os.makedirs("/opt/takumi/fonts"); os.makedirs("/opt/takumi/licenses")
+with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+    for member, dest in (("takumi", "bin/takumi"), ("LICENSE-MIT", "licenses/takumi-LICENSE-MIT"),
+                         ("LICENSE-APACHE", "licenses/takumi-LICENSE-APACHE"),
+                         ("takumi-core/LICENSE-CHROMIUM", "licenses/takumi-LICENSE-CHROMIUM")):
+        with tar.extractfile(member) as src, open(f"/opt/takumi/{dest}", "wb") as out:
+            shutil.copyfileobj(src, out)
+os.chmod("/opt/takumi/bin/takumi", 0o755)
+# Mirrors statuscord.render.takumi.DEFAULT_FONTS. Script, CJK, math, symbol and emoji fonts are only
+# passed to takumi when a card's text needs them, so shipping them costs disk space, not render time.
+scripts = ("Arabic", "Hebrew", "Armenian", "Georgian", "Ethiopic", "Devanagari", "Bengali", "Gurmukhi",
+           "Gujarati", "Tamil", "Telugu", "Kannada", "Malayalam", "Sinhala", "Thai", "Lao", "Myanmar", "Khmer")
+noto, cjk = "/usr/share/fonts/truetype/noto", "/usr/share/fonts/opentype/noto"
+required = [f"{noto}/{n}" for n in ("NotoSans-Regular.ttf", "NotoSans-Bold.ttf", "NotoSans-Italic.ttf",
+            "NotoSans-BoldItalic.ttf", "NotoSerif-Regular.ttf", "NotoSerif-Bold.ttf", "NotoSerif-Italic.ttf",
+            "NotoSerif-BoldItalic.ttf", "NotoSansMono-Regular.ttf", "NotoSansMono-Bold.ttf",
+            "NotoSansMath-Regular.ttf", "NotoSansSymbols-Regular.ttf", "NotoSansSymbols2-Regular.ttf",
+            "NotoColorEmoji.ttf")]
+required += [f"{cjk}/NotoSansCJK-Regular.ttc", f"{cjk}/NotoSansCJK-Bold.ttc"]
+required += [f"{noto}/NotoSans{s}-Regular.ttf" for s in scripts]
+optional = [f"{noto}/NotoSans{s}-Bold.ttf" for s in scripts]
+for path in required + [p for p in optional if os.path.exists(p)]:
+    shutil.copy(path, "/opt/takumi/fonts/")
+for package in ("fonts-noto-core", "fonts-noto-cjk", "fonts-noto-color-emoji"):
+    shutil.copy(f"/usr/share/doc/{package}/copyright", f"/opt/takumi/licenses/{package}.copyright")
+EOF
+RUN /opt/takumi/bin/takumi --version && chmod -R a+rX /opt/takumi
+
+# ---------------------------------------------------------------------------- runtime + Takumi (PNG, no browser)
+FROM runtime AS takumi
+COPY --from=deps /opt/venv /opt/venv
+COPY --from=takumi-assets /opt/takumi /opt/takumi
+ENV STATUSCORD_PNG_BACKEND=takumi \
+    STATUSCORD_TAKUMI_EXECUTABLE=/opt/takumi/bin/takumi \
+    STATUSCORD_TAKUMI_FONTS=/opt/takumi/fonts
 
 # Keep the default `docker build .` target free of browser dependencies.
 FROM runtime AS slim

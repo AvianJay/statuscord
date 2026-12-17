@@ -27,8 +27,8 @@ Names, bios, activity content, imported badges and other profile values are not 
 HTML follows the [browser preference](dashboard.md#languages). Proxies caching public HTML must
 honor `Vary: Accept-Language, Cookie`. SVG and PNG use only the URL (English by default); keep the
 query string in any image cache key. Dashboard snippets include the language on non-English render URLs.
-Chromium needs CJK fonts for Chinese and Japanese PNGs; the Docker `full` target installs
-`fonts-noto-cjk`. The REST data, WebSocket events and Discord Component Embed JSON stay independent
+PNG backends need CJK fonts for Chinese and Japanese PNGs. The Docker `full` (Chromium) and `takumi`
+targets both ship Noto Sans CJK. The REST data, WebSocket events and Discord Component Embed JSON stay independent
 of the viewer's language.
 
 ## Public routes
@@ -38,7 +38,7 @@ of the viewer's language.
 | `/@{slug}` or `/u/{id}` | Profile with full-length bio, live card, sharing links and preview metadata |
 | `/embed/{id}` | Framable, live HTML card; `full=1` uses the profile's expanded limits |
 | `/card/{id}.svg` | Self-contained SVG using XHTML in `foreignObject` |
-| `/card/{id}.png` | Static Chromium screenshot at 2× scale; `503` when unavailable |
+| `/card/{id}.png` | Static 2× PNG of the card (Chromium or Takumi); `503` when unavailable |
 | `/badge/{id}.svg` | Compact pure SVG with no browser or external images required |
 | `/widget/{id}/{name}.html` or `.svg` | One live or static widget |
 | `/v1/users/{id}/component-embed` | Discord preview JSON, without the usual API envelope |
@@ -71,10 +71,27 @@ The live refresh retains these explicit options; unspecified settings follow the
 
 `SnapshotService` checks publication and filters the snapshot. The render engine builds a view model,
 resolves validated tokens, and uses the same Jinja components for HTML, SVG and PNG. Server-generated
-images inline raster assets through `SafeImageFetcher`; the PNG browser runs offline with scripting off.
-SVG height is estimated, so check long bios and unusual fonts. If a viewer doesn't support `foreignObject`,
-use a PNG or badge. Enable PNG with the `png` extra, Playwright Chromium and
-`STATUSCORD_PNG_BACKEND=chromium`, or use the `full` [container](deployment.md).
+images inline raster assets through `SafeImageFetcher`. SVG height is estimated, so check long bios and
+unusual fonts. If a viewer doesn't support `foreignObject`, use a PNG or badge.
+
+### PNG backends
+
+Both backends rasterise the same self-contained document: the card fragment, `card.css`, and every
+image inlined as a `data:` URI. Output is 2× scale, the height follows the content, and the background
+stays transparent when the theme is transparent. PNGs always use still frames.
+
+| `STATUSCORD_PNG_BACKEND` | Renderer | Install |
+| --- | --- | --- |
+| `chromium` (default of the `full` image) | Headless Chromium through Playwright. A fresh context per render, JavaScript off, offline, every request aborted. | `png` extra + `playwright install chromium`, or the `full` [container](deployment.md) |
+| `takumi` (opt-in) | The native [Takumi](https://github.com/kane50613/takumi) CLI, one process per render. No browser and no network; it reads no files besides the fonts it is given. | The `takumi` container, or a `takumi` binary on `PATH` plus `STATUSCORD_TAKUMI_FONTS` |
+| `none` (default) | PNG disabled: `/card/{id}.png` returns `503` and Open Graph uses the avatar | — |
+
+Takumi never reads system fonts. `STATUSCORD_TAKUMI_FONTS` takes comma-separated font files or
+directories in fallback order. Empty means the Debian/Ubuntu Noto packages. Script, CJK, emoji, math and
+symbol fonts are passed only when a card's text needs them. `statuscord check-config` shows whether the CLI
+was found and how many fonts were resolved. Measurements, visual comparisons and known differences are in
+[research/takumi-png-backend.md](research/takumi-png-backend.md); Chromium stays the default until Takumi's
+parity is confirmed on real profiles.
 
 Live pages subscribe to `/socket?format=statuscord` and refresh a same-origin HTML fragment on changes.
 An unavailable profile clears the visible card. Public image requests check publication before consulting

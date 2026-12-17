@@ -65,3 +65,20 @@ Lucide (https://lucide.dev), commit 4efd7845f98665cbc764c055fa90f3ac526ffc90: ic
   ISC License, Copyright (c) 2026 Lucide Icons and Contributors.
   See LICENSES/ISC-Lucide.txt. Recolored; geometry unchanged.
 
+
+-------------------------------------------------------------------------------
+Container image target "takumi" (not part of the source tree)
+-------------------------------------------------------------------------------
+
+The Dockerfile's `takumi` target downloads and redistributes, unmodified:
+
+Takumi CLI 0.3.4 (https://github.com/kane50613/takumi), prebuilt static binary
+  MIT OR Apache-2.0. Parts of takumi-core follow Chromium/Skia algorithms under
+  their BSD-3-Clause notices. The release's LICENSE-MIT, LICENSE-APACHE and
+  LICENSE-CHROMIUM are copied to /opt/takumi/licenses/ in the image.
+
+Noto fonts (Noto Sans, Serif, Mono, CJK, Color Emoji, Math, Symbols and script
+families) from the Debian packages fonts-noto-core, fonts-noto-cjk and
+fonts-noto-color-emoji
+  The font files are under the SIL Open Font License 1.1. The packages' copyright
+  files are copied to /opt/takumi/licenses/.

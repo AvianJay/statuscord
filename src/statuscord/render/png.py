@@ -27,6 +27,8 @@ async def _block(route: Any) -> None:
 
 
 class ChromiumRasterizer:
+    document_css = ""
+
     def __init__(self, *, executable: str | None = None, max_concurrency: int = 2) -> None:
         self.executable = executable
         self._sem = asyncio.Semaphore(max(1, max_concurrency))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import shutil
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
@@ -10,7 +11,7 @@ from urllib.parse import urlsplit, urlunsplit
 from pydantic import SecretStr
 
 from ..assets.emoji import EmojiRegistry
-from ..config import Settings
+from ..config import PngBackend, Settings
 from ..logsetup import configure_logging
 from .common import err, out
 
@@ -103,6 +104,19 @@ def display_value(name: str, value: Any) -> str:
     return redact_url(text) if "://" in text else text
 
 
+def png_renderer(settings: Settings) -> str:
+    """One-line PNG backend status (no process is started)."""
+    if settings.png_backend == PngBackend.TAKUMI:
+        from ..render.takumi import configured_fonts
+
+        exe = shutil.which(settings.takumi_executable or "takumi")
+        fonts = configured_fonts(settings.takumi_fonts)
+        return f"takumi CLI {Path(exe).as_posix() if exe else 'NOT FOUND'}, {len(fonts)} font file(s)"
+    if settings.png_backend == PngBackend.CHROMIUM:
+        return "chromium (Playwright)"
+    return "disabled"
+
+
 def add_check_config_parser(sub: Any) -> None:
     p = sub.add_parser(
         "check-config",
@@ -129,6 +143,7 @@ def cmd_check_config(args: argparse.Namespace, settings: Settings, **_: Any) -> 
     else:
         registry_state = "missing; Components V2 output falls back to text"
     derived = {
+        "png_renderer": png_renderer(settings),
         "effective_api_url": settings.effective_api_url,
         "effective_database_url": settings.effective_database_url,
         "effective_emoji_registry_path": f"{registry_file.as_posix()} ({registry_state})",

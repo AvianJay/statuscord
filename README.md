@@ -34,7 +34,8 @@ previews and native Discord **Component Embeds** (Components V2 link previews).
 uv sync --all-extras
 cp examples/statuscord.conf .env  # configure your server secret and Discord app/bot credentials
 cd web && npm ci && npm run build && cd ..
-uv run --extra png playwright install chromium   # optional: browser tests and PNG cards
+uv run --extra png playwright install chromium   # optional: browser tests and Chromium PNG cards
+# (or the browser-free Takumi backend: see docs/rendering.md#png-backends)
 uv run --all-extras pytest
 uv run --all-extras statuscord serve            # http://localhost:8080
 ```

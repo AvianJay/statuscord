@@ -21,17 +21,20 @@ COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 LENGTH_RE = re.compile(r"^(\d{1,4})(?:\.(\d{1,2}))?(?:px)?$")
 THEME_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
 
-# Fonts are referenced by id; only these stacks can ever reach CSS. No font files are bundled.
+# Fonts are referenced by id; only these stacks can ever reach CSS. No font files are bundled. The Noto
+# families are what the Docker images install (the takumi renderer never falls back to system fonts).
 FONT_STACKS: dict[str, str] = {
     "discord": '"gg sans","Noto Sans","Helvetica Neue",Helvetica,Arial,sans-serif',
     "system": 'system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Helvetica Neue",Arial,sans-serif',
     "rounded": 'ui-rounded,"SF Pro Rounded",Nunito,"Varela Round","Noto Sans",Arial,sans-serif',
     "serif": 'Georgia,"Times New Roman","Noto Serif",serif',
-    "mono": '"gg mono","Source Code Pro",Consolas,"DejaVu Sans Mono","Liberation Mono",Menlo,monospace',
+    "mono": '"gg mono","Source Code Pro",Consolas,"DejaVu Sans Mono","Noto Sans Mono","Liberation Mono",'
+            "Menlo,monospace",
     "terminal": '"Cascadia Mono","JetBrains Mono","Fira Code","Source Code Pro",Consolas,"DejaVu Sans Mono",'
-                "Menlo,monospace",
+                '"Noto Sans Mono",Menlo,monospace',
     "tahoma": 'Tahoma,"Segoe UI",Verdana,"DejaVu Sans",Arial,sans-serif',
-    "pixel": '"Press Start 2P","Pixelify Sans",VT323,"Lucida Console","Courier New",monospace',
+    "pixel": '"Press Start 2P","Pixelify Sans",VT323,"Lucida Console","Noto Sans Mono","Courier New",'
+             "monospace",
 }  # fmt: skip
 
 LAYOUTS: dict[str, str] = {

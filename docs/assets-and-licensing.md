@@ -191,6 +191,13 @@ and only the opted-in user's own assets are fetched.
 OAuth `premium_type`, the account-age calculation (opt-in), or user declarations. Declared badges
 remain unverified in the API and dashboard, without changing their public appearance.
 
+## Fonts and the Takumi renderer
+
+No font files are committed. The Chromium image uses the system fonts installed by Debian packages. The
+`takumi` image copies a fixed set of Noto files (OFL-1.1) into `/opt/takumi/fonts`, because Takumi
+never reads system fonts. It also copies the Takumi binary (MIT OR Apache-2.0, with BSD-3-Clause Chromium
+notices). Both sets of license texts go to `/opt/takumi/licenses`; see `NOTICE`.
+
 ## Brand and look-and-feel risk (owner decision)
 
 Discord's brand guidelines say: do not "copy or imitate the look and feel of the Discord website,

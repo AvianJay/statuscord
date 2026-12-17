@@ -34,8 +34,20 @@ docker compose up -d                       # API + collector + SQLite in one con
 docker compose --profile tunnel up -d      # + Cloudflare Tunnel (CLOUDFLARE_TUNNEL_TOKEN)
 docker compose build statuscord            # build once before starting split services
 docker compose --profile split up -d api collector  # starts Valkey, not the all-in-one service
-STATUSCORD_IMAGE_TARGET=slim docker compose up -d   # no Chromium → PNG cards disabled
+STATUSCORD_IMAGE_TARGET=takumi docker compose up -d # PNG cards via the native Takumi CLI, no browser
+STATUSCORD_IMAGE_TARGET=slim docker compose up -d   # no PNG renderer → PNG cards disabled
 ```
+
+| Image target | PNG backend | Size (arm64) |
+| --- | --- | --- |
+| `full` (default) | Chromium via Playwright | about 2.4 GB |
+| `takumi` | Takumi CLI 0.3.4 (static binary, SHA-256 pinned) and Noto fonts | about 470 MB |
+| `slim` | none | about 350 MB |
+
+The `takumi` target sets `STATUSCORD_PNG_BACKEND=takumi`, `STATUSCORD_TAKUMI_EXECUTABLE` and
+`STATUSCORD_TAKUMI_FONTS` itself and builds on amd64 and arm64. To upgrade Takumi, change
+`TAKUMI_VERSION` and both `TAKUMI_SHA256_*` build arguments together, then re-run
+`scripts/compare_png_backends.py` (see [research/takumi-png-backend.md](research/takumi-png-backend.md)).
 
 * Data lives in `./data` (SQLite database, emoji registry). Put it on an **encrypted volume** — Discord's
   Developer Terms (§5(c)) require encryption of stored API data at rest.
@@ -60,7 +72,9 @@ STATUSCORD_IMAGE_TARGET=slim docker compose up -d   # no Chromium → PNG cards 
 
 ```bash
 uv sync --all-extras
-uv run --all-extras playwright install --with-deps chromium  # only needed for PNG cards
+uv run --all-extras playwright install --with-deps chromium  # PNG cards with STATUSCORD_PNG_BACKEND=chromium
+# or: a takumi binary on PATH (https://github.com/kane50613/takumi/releases, takumi-cli@0.3.4) and
+#     STATUSCORD_PNG_BACKEND=takumi; install fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
 cd web && npm ci && npm run build && cd ..
 uv run --all-extras statuscord serve
 ```

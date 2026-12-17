@@ -36,6 +36,7 @@ class Role(StrEnum):
 class PngBackend(StrEnum):
     NONE = "none"
     CHROMIUM = "chromium"
+    TAKUMI = "takumi"
 
 
 def _split_csv(value: str) -> list[str]:
@@ -114,7 +115,13 @@ class Settings(BaseSettings):
 
     # ------------------------------------------------------------------ rendering
     png_backend: PngBackend = PngBackend.NONE
+    """PNG cards / Open Graph images: ``none``, ``chromium`` (Playwright) or ``takumi`` (native CLI)."""
     chromium_executable: str | None = None
+    takumi_executable: str | None = None
+    """Path or name of the ``takumi`` CLI (default: ``takumi`` on PATH)."""
+    takumi_fonts: str = ""
+    """Comma separated font files/directories for takumi, in fallback order (it never reads system
+    fonts). Empty: the Debian/Ubuntu Noto fonts installed by fonts-noto-core/-cjk/-color-emoji."""
     render_cache_ttl_seconds: int = 30
     render_max_concurrency: int = 2
 

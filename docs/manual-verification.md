@@ -38,6 +38,9 @@ against real Discord services and must be verified with a real application befor
 ## Rendering
 - [ ] SVG card renders in a GitHub README (camo) with all images visible.
 - [ ] PNG endpoint with `STATUSCORD_PNG_BACKEND=chromium` inside the `full` Docker image (fonts incl. CJK/emoji).
+- [ ] PNG endpoint with `STATUSCORD_PNG_BACKEND=takumi` inside the `takumi` Docker image: compare real
+      opted-in profiles with Chromium (`scripts/compare_png_backends.py`) before making it the default.
+      Synthetic cards were compared on arm64 on 2026-12-17 ([report](research/takumi-png-backend.md)).
 - [ ] Live iframe updates on presence change through a reverse proxy (WebSocket upgrade).
 
 ## Docker
