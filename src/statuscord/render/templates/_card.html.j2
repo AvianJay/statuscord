@@ -13,7 +13,7 @@
 {%- endmacro -%}
 
 {%- macro avatar_block() -%}
-<div class="sc-avatar-wrap">{{ parts.avatar }}{% if vm.decoration and o.decoration %}{{ anim_img(vm.decoration, "sc-deco") }}{% endif %}{% if o.show_status %}{{ parts.status }}{% endif %}</div>
+<div class="sc-avatar-wrap">{{ parts.avatar }}{% if vm.decoration and o.decoration %}{{ parts.decoration }}{% endif %}{% if o.show_status %}{{ parts.status }}{% endif %}</div>
 {%- endmacro -%}
 
 {%- macro cs_content() -%}

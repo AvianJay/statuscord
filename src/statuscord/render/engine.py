@@ -366,6 +366,14 @@ class RenderEngine:
             avatar_sources = [(vm.avatar.url, "sc-anim"), (vm.avatar.static_url, "sc-still")]
         else:
             avatar_sources = [(vm.avatar.static_url, "")]
+        deco_sources: list[tuple[str, str]] = []
+        if vm.decoration and static:
+            deco = img(vm.decoration.pick(opts.animate))
+            deco_sources = [(deco, "")] if deco else []
+        elif vm.decoration and opts.animate and vm.decoration.animated:
+            deco_sources = [(vm.decoration.url, "sc-anim"), (vm.decoration.static_url, "sc-still")]
+        elif vm.decoration:
+            deco_sources = [(vm.decoration.static_url, "")]
         shape = tokens["avatar_shape"]
         parts = {
             "avatar": components.avatar_svg(
@@ -375,6 +383,7 @@ class RenderEngine:
                 label=opts.t("card.avatar", name=vm.display_name),
             ),
             "status": components.status_layer(vm.status, mobile=vm.status_mobile, label=vm.status_label),
+            "decoration": components.decoration_svg(deco_sources, mobile=vm.status_mobile),
         }
 
         o = {

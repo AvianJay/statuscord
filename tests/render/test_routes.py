@@ -11,7 +11,7 @@ import pytest
 from core_helpers import USER_ID, call, gateway_presence, login, seed_user
 from statuscord.assets.icons import PLATFORM_ICONS, STATUS_COLORS
 from statuscord.discord.components import EMBED_MAX_BYTES, validate_component_embed
-from statuscord.models import AvatarDecoration, Nameplate
+from statuscord.models import AvatarDecoration, Nameplate, Status
 from statuscord.render.engine import STANDALONE_WIDGETS
 from statuscord.render.viewmodel import build_view
 
@@ -110,6 +110,29 @@ def test_nameplate_preserved_but_never_used_by_card(engine, snapshot_factory):
         assert "sc-deco" in html
     assert snap.profile.nameplate == plate
     assert plate.static_url not in vm.image_urls(animate=True)
+
+
+def test_decoration_has_the_status_cut_out(engine, snapshot_factory):
+    """Like Discord, the decoration is cut where the status indicator sits (desktop circle, mobile rect)."""
+    decoration = AvatarDecoration(
+        asset="ring", url="https://cdn.discordapp.com/avatar-decoration-presets/ring.png"
+    )
+    snap = snapshot_factory(profile={"avatar_decoration": decoration})
+    html = str(engine.card_fragment(build_view(snap), engine.options(animate=False)))
+    deco = re.search(r'<svg[^>]*class="sc-deco".*?</svg>', html, re.S)[0]
+    assert '<mask id="sc-deco-mask-r"' in deco and '<circle cx="85" cy="85" r="17.5" fill="#000"/>' in deco
+    assert '<g mask="url(#sc-deco-mask-r)"><image class="sc-deco-img"' in deco
+    mobile = snapshot_factory(
+        profile={"avatar_decoration": decoration},
+        presence={"platforms": {"mobile": Status.ONLINE}, "status": Status.ONLINE},
+    )
+    html = str(engine.card_fragment(build_view(mobile), engine.options(animate=False)))
+    deco = re.search(r'<svg[^>]*class="sc-deco".*?</svg>', html, re.S)[0]
+    assert '<rect x="67.5" y="57.5" width="35" height="45" rx="10" fill="#000"/>' in deco
+    # Animated decorations keep a still variant for reduced motion, both under the same mask.
+    animated = str(engine.card_fragment(build_view(snap), engine.options(animate=True)))
+    deco = re.search(r'<svg[^>]*class="sc-deco".*?</svg>', animated, re.S)[0]
+    assert 'class="sc-anim"' in deco and 'class="sc-still"' in deco and "passthrough=false" in deco
 
 
 def test_bio_markdown_preserves_lines_in_card(engine, snapshot_factory):

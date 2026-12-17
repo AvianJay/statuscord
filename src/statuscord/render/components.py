@@ -29,6 +29,13 @@ def _shape_rect(shape: str) -> str:
     return f'<rect width="100" height="100" rx="{rx}" fill="#fff"/>'
 
 
+def _status_cut(mobile: bool) -> str:
+    """The hole the status indicator sits in (100x100 avatar units), drawn black inside a mask."""
+    if mobile:
+        return '<rect x="67.5" y="57.5" width="35" height="45" rx="10" fill="#000"/>'
+    return '<circle cx="85" cy="85" r="17.5" fill="#000"/>'
+
+
 def mask_id(shape: str, mobile: bool, with_status: bool) -> str:
     # Deterministic: identical ids always describe identical geometry, so duplicates are harmless.
     return f"sc-mask-{shape}-{'m' if mobile else 'r'}{'s' if with_status else 'n'}"
@@ -44,13 +51,7 @@ def avatar_svg(
 ) -> Markup:
     """Masked avatar. ``sources`` is ``[(src, css_class), ...]`` (animated + still variants)."""
     mid = escape(mask_id(shape, mobile, with_status))
-    cut = ""
-    if with_status:
-        cut = (
-            '<rect x="67.5" y="57.5" width="35" height="45" rx="10" fill="#000"/>'
-            if mobile
-            else '<circle cx="85" cy="85" r="17.5" fill="#000"/>'
-        )
+    cut = _status_cut(mobile) if with_status else ""
     images = "".join(
         f'<image class="{escape(cls or "sc-avatar-img")}" href="{escape(src)}" x="0" y="0" '
         f'width="100" height="100" preserveAspectRatio="xMidYMid slice"/>'
@@ -61,6 +62,37 @@ def avatar_svg(
         f'role="img" aria-label="{escape(label)}">'
         f'<defs><mask id="{mid}" maskContentUnits="userSpaceOnUse">{_shape_rect(shape)}{cut}</mask></defs>'
         f'<g mask="url(#{mid})"><rect class="sc-avatar-bg" width="100" height="100"/>{images}</g></svg>'
+    )
+
+
+def decoration_svg(
+    sources: list[tuple[str, str]], *, mobile: bool = False, with_status: bool = True
+) -> Markup:
+    """Avatar decoration, 120% of the avatar box, with the status indicator's hole cut out like Discord's.
+
+    The viewBox keeps the avatar's 0-100 coordinates, so the hole matches :func:`avatar_svg` exactly.
+    ``sources`` is ``[(src, css_class), ...]`` (animated + still variants).
+    """
+    images = "".join(
+        f'<image class="{escape(cls or "sc-deco-img")}" href="{escape(src)}" x="-10" y="-10" '
+        f'width="120" height="120" preserveAspectRatio="xMidYMid meet"/>'
+        for src, cls in sources
+        if src
+    )
+    if not images:
+        return Markup("")
+    body = images
+    defs = ""
+    if with_status:
+        mid = f"sc-deco-mask-{'m' if mobile else 'r'}"  # deterministic, like mask_id()
+        defs = (
+            f'<defs><mask id="{mid}" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120">'
+            f'<rect x="-10" y="-10" width="120" height="120" fill="#fff"/>{_status_cut(mobile)}</mask></defs>'
+        )
+        body = f'<g mask="url(#{mid})">{images}</g>'
+    return Markup(  # noqa: S704 - escaped image attributes plus fixed geometry
+        f'<svg xmlns="{SVG_NS}" class="sc-deco" viewBox="-10 -10 120 120" aria-hidden="true">'
+        f"{defs}{body}</svg>"
     )
 
 

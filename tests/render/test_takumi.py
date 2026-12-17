@@ -181,7 +181,7 @@ def test_png_document_inlines_still_frames(render_client, snapshot_factory):
     html, width = client.portal.call(engine.png_document, snap, engine.options())  # type: ignore[attr-defined]
     assert width == 300
     assert re.search(r'<image class="sc-avatar-img" href="data:image/png;base64,', html)
-    assert re.search(r'<img class="sc-deco" src="data:image/png;base64,', html)
+    assert re.search(r'<image class="sc-deco-img" href="data:image/png;base64,', html)
     assert not re.search(r'<(?:img|image|source)\b[^>]*\b(?:src|href|srcset)="(?!data:image/)', html)
     assert DOCUMENT_CSS not in html  # the Chromium document
 

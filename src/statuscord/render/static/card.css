@@ -73,7 +73,7 @@
 .sc-avatar, .sc-status-layer { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .sc-avatar-bg { fill: var(--sc-pill); }
 .sc-status-layer { z-index: 3; pointer-events: none; }
-.sc-deco { position: absolute; left: -10%; top: -10%; width: 120%; height: 120%; z-index: 2; pointer-events: none; }
+.sc-deco { position: absolute; left: -10%; top: -10%; width: 120%; height: 120%; z-index: 2; pointer-events: none; overflow: visible; }
 .sc-card[data-sc-avatar-shape="square"] .sc-banner, .sc-card[data-sc-avatar-shape="rounded"] .sc-banner { -webkit-mask-image: none; mask-image: none; }
 .sc-card[data-sc-avatar-shape="square"] .sc-avatar-wrap { box-shadow: 0 0 0 var(--sc-ring) var(--sc-card-bg); }
 .sc-card[data-sc-avatar-shape="rounded"] .sc-avatar-wrap { box-shadow: 0 0 0 var(--sc-ring) var(--sc-card-bg); border-radius: 20%; }
