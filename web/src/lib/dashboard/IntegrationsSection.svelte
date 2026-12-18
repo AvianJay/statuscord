@@ -34,7 +34,7 @@
 	<div class="snippets">
 		{#each snippets as snippet (snippet.id)}
 			{@const [title, description] = t.integrations.snippets[snippet.id]}
-			<CopyBlock {title} {description} code={snippet.code} />
+			<CopyBlock {title} {description} code={snippet.code} emphasis={snippet.id === 'png'} />
 		{/each}
 	</div>
 

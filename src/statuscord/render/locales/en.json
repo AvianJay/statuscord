@@ -58,6 +58,8 @@
   "profile.share": "Use this presence",
   "profile.live": "Live embed",
   "profile.iframe": "iframe, updates in real time",
+  "profile.png": "PNG card",
+  "profile.standalone": "Self-contained SVG with embedded HTML",
   "profile.svg": "SVG card",
   "profile.github": "for GitHub READMEs",
   "profile.badge": "Status badge",

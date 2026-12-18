@@ -313,6 +313,26 @@ def test_static_assets_and_home(render_client):
         assert client.get(url, headers={"If-None-Match": res.headers["etag"]}).status_code == 304
 
 
+def test_profile_share_without_png(public):
+    client, _ = public
+    share = client.get("/@phin").text.split('<aside class="sc-share"')[1].split("</aside>")[0]
+    assert f'/card/{USER_ID}.svg"' in share
+    assert ".png" not in share
+    assert "GitHub" not in share
+
+
+@pytest.mark.parametrize("lang", ["en", "zh-TW", "ja"])
+def test_profile_share_recommends_localized_png_for_github(png_client, lang):
+    client, rt = png_client
+    call(client, seed_user, rt, presence=gateway_presence())
+    html = client.get(f"/@phin?lang={lang}").text
+    share = html.split('<aside class="sc-share"')[1].split("</aside>")[0]
+    suffix = "" if lang == "en" else f"?lang={lang}"
+    png = f'/card/{USER_ID}.png{suffix}"'
+    svg = f'/card/{USER_ID}.svg{suffix}"'
+    assert share.index(png) < share.index("GitHub") < share.index(svg)
+
+
 def test_png_with_chromium(png_client):
     pytest.importorskip("playwright.async_api")
     client, rt = png_client

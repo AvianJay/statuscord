@@ -58,6 +58,8 @@
   "profile.share": "ステータスを共有",
   "profile.live": "ライブ埋め込み",
   "profile.iframe": "リアルタイム更新の iframe",
+  "profile.png": "PNG カード",
+  "profile.standalone": "HTML を埋め込んだ単体の SVG",
   "profile.svg": "SVG カード",
   "profile.github": "GitHub の README 向け",
   "profile.badge": "ステータスバッジ",

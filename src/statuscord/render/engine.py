@@ -703,7 +703,7 @@ class RenderEngine:
         og = self.opengraph(snapshot, t=opts.t)
         links = self.links(snapshot)
         if opts.t.lang != "en":
-            for key in ("embed", "card_svg", "badge_svg"):
+            for key in ("embed", "card_svg", "card_png", "badge_svg"):
                 links[key] += f"?lang={opts.t.lang}"
         return self.env.get_template("profile.html.j2").render(
             t=opts.t,
@@ -711,6 +711,7 @@ class RenderEngine:
             og=og,
             card_html=fragment,
             links=links,
+            png_enabled=self.png_enabled,
             overrides=opts.live_query,
             page_accent=og["theme-color"],
             head_tags=head_tags,

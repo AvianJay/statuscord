@@ -10,9 +10,16 @@ replace the host and ID with your own.
         style="border:0;max-width:100%" loading="lazy"></iframe>
 ```
 
+For a GitHub README, copy **GitHub README (PNG)** from the dashboard when the server has a
+[PNG backend](#png-backends). The static card links to your profile and needs no embedded HTML.
+
 ```markdown
-[![Discord presence](https://statuscord.com/card/123456789012345678.svg)](https://statuscord.com/u/123456789012345678)
+[![Discord presence](https://statuscord.com/card/123456789012345678.png)](https://statuscord.com/u/123456789012345678)
 ```
+
+For an existing SVG snippet, change only the card extension to `.png` and keep any query string
+such as `?lang=zh-TW`. If PNG rendering is disabled, use `/badge/{id}.svg` for a compact status
+or `/card/{id}.svg` for a full card in viewers that support SVG `foreignObject`.
 
 An iframe updates without reloading the host page. Choose a height suitable for the number of sections
 you enable. Image embeds are snapshots: the viewer or an image proxy can cache them.

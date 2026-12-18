@@ -49,6 +49,20 @@ describe('buildSnippets', () => {
 		);
 	});
 
+	it('offers GitHub README Markdown first with PNG enabled and keeps the SVG alternative', () => {
+		const snippets = buildSnippets({
+			links, userId: ID, name: 'Nicko', altCard: 'Discord 動態', locale: 'zh-TW', pngEnabled: true
+		});
+		expect(snippets[0]).toEqual({
+			id: 'png',
+			language: 'markdown',
+			code: `[![Discord 動態: Nicko](${links.card_png}?lang=zh-TW)](${links.profile})`
+		});
+		expect(snippets.find((s) => s.id === 'markdown')?.code).toBe(
+			`[![Discord 動態: Nicko](${links.card_svg}?lang=zh-TW)](${links.profile})`
+		);
+	});
+
 	it('builds an HTML image wrapped in a profile link', () => {
 		const code = byId().html.code;
 		expect(code).toBe(
