@@ -68,7 +68,7 @@ registry) and the `statuscord assets` CLI.
 | Normalized data model | `models/` | `Presence`, `Profile`, `UserSnapshot`, settings models. Provenance per field (`sources`), badge `source`/`verified`. |
 | Asset & emoji registry | `assets/` | Icons as color-configurable SVG with provenance/license; badge catalog; emoji IDs per deployment. |
 | Presence cache & distribution | `presence/` | `MemoryPresenceStore`/`MemoryEventBus` (single process) or Redis/Valkey (split roles). |
-| Auth & user settings | `api/auth.py`, `api/me.py`, `storage/` | OAuth2 code flow + PKCE; tokens used once then revoked; server-side sessions; CSRF header. |
+| Auth & user settings | `api/auth.py`, `api/me.py`, `storage/` | OAuth2 code flow + PKCE (`prompt=none`); tokens used once and never stored; server-side sessions; CSRF header. |
 | Public API | `api/v1.py`, `api/socket.py`, `api/lanyard.py`, `api/linkpreview.py` | Lanyard-compatible REST/WS/KV, native snapshot endpoints, component embed JSON, oEmbed. |
 | Rendering engine | `render/` | Themes are declarative token sets (no raw CSS); see [`rendering.md`](rendering.md). |
 | Dashboard & public frontend | `web/` (SvelteKit SPA), `render/` (server-rendered public pages) | Public pages are server-rendered (crawlers need meta tags); the SPA is for logged-in users. |
@@ -135,8 +135,9 @@ username changes. See [`api.md`](api.md) for payloads.
 * **Per-field visibility** for status, platforms, custom status, activities, activity details, timestamps,
   Spotify, specific applications/names, banner, decoration, nameplate, server tag, badges, bio, pronouns,
   links, KV.
-* **Secrets.** OAuth2 access tokens are used once (read `/users/@me`, optionally `guilds.join`) and revoked; no
-  Discord user token is ever stored. API keys and session tokens are stored as HMAC-SHA256 digests keyed by
+* **Secrets.** OAuth2 access tokens are used once (read `/users/@me`, optionally `guilds.join`) and then
+  discarded; no Discord user token is ever stored. They are not revoked, because revocation removes the whole
+  authorization and returning users would see the consent screen again; unused tokens expire at Discord. API keys and session tokens are stored as HMAC-SHA256 digests keyed by
   `STATUSCORD_SECRET_KEY`. Private user fields (email, locale, MFA…) are stripped by an allowlist.
 * **Injection.** Jinja2 autoescaping; bio uses an escape-first mini-markdown; Discord markdown is escaped in
   Components V2 output; Component Embed JSON escapes `</` and `<!--`; themes are validated token sets (no raw

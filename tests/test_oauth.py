@@ -16,7 +16,7 @@ from statuscord.runtime import Runtime
 
 
 @pytest.mark.parametrize("profile_status", [200, 503])
-def test_login_is_private_and_revokes_after_profile_fetch(tmp_path, profile_status):
+def test_login_is_private_and_keeps_no_token(tmp_path, profile_status):
     application = "123456789012345678"
     settings = make_settings(
         tmp_path,
@@ -40,8 +40,6 @@ def test_login_is_private_and_revokes_after_profile_fetch(tmp_path, profile_stat
             return httpx.Response(200, json={"access_token": secrets.token_urlsafe()})
         if path == "/users/@me":
             return httpx.Response(profile_status, json=discord_user() if profile_status == 200 else {})
-        if path == "/oauth2/token/revoke":
-            return httpx.Response(204)
         pytest.fail("unexpected Discord request")
 
     rest = DiscordRest(application_id=application, transport=httpx.MockTransport(discord))
@@ -52,8 +50,10 @@ def test_login_is_private_and_revokes_after_profile_fetch(tmp_path, profile_stat
         params = parse_qs(urlsplit(login.headers["location"]).query)
         assert params["scope"] == ["identify"]  # cannot join without a configured bot
         assert params["code_challenge_method"] == ["S256"]
+        assert params["prompt"] == ["none"]  # returning users skip a consent screen they already accepted
         result = client.get("/auth/callback", params={"code": "fixture", "state": params["state"][0]})
-        assert calls == ["/oauth2/token", "/users/@me", "/oauth2/token/revoke"]
+        # No revocation: it would delete the authorization that lets prompt=none skip consent.
+        assert calls == ["/oauth2/token", "/users/@me"]
         if profile_status != 200:
             assert result.status_code == 502
             assert client.get("/api/me").status_code == 401
