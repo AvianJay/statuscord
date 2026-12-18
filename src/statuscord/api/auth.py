@@ -3,7 +3,9 @@
 * Scopes: ``identify`` only by default. ``guilds.join`` is requested only when the user explicitly
   asks Statuscord to add them to the presence server (``/auth/login?join=1``).
 * The OAuth2 access token is used once (read ``/users/@me``, optionally join the guild) and then
-  revoked. Statuscord never stores Discord OAuth2 tokens.
+  discarded. Statuscord never stores Discord OAuth2 tokens. It does not revoke them either: revoking
+  removes the user's whole authorization, so ``prompt=none`` could never skip the consent screen for
+  returning users. The unused token expires on Discord's side.
 * Logging in does NOT publish anything: publication is a separate, explicit opt-in.
 """
 
@@ -107,22 +109,20 @@ async def callback(
         raise ApiError(502, "oauth_failed", "Discord did not complete login. Please try again.")
     joined: bool | None = None
     try:
+        me = await rt.rest.get_current_user(access_token)
+    except (DiscordHTTPError, httpx.HTTPError) as exc:
+        raise ApiError(502, "oauth_failed", "Could not load your Discord profile.") from exc
+    if not isinstance(me, dict) or not me.get("id"):
+        raise ApiError(502, "oauth_failed", "Discord returned an incomplete profile.")
+    user_id = str(me["id"])
+    if data.get("j") and rt.settings.auto_join_available:
         try:
-            me = await rt.rest.get_current_user(access_token)
-        except (DiscordHTTPError, httpx.HTTPError) as exc:
-            raise ApiError(502, "oauth_failed", "Could not load your Discord profile.") from exc
-        if not isinstance(me, dict) or not me.get("id"):
-            raise ApiError(502, "oauth_failed", "Discord returned an incomplete profile.")
-        user_id = str(me["id"])
-        if data.get("j") and rt.settings.auto_join_available:
-            try:
-                await rt.rest.add_guild_member(rt.settings.home_guild_ids[0], user_id, access_token)
-                joined = True
-            except (DiscordHTTPError, httpx.HTTPError):
-                log.warning("guild join failed")
-                joined = False
-    finally:
-        await rt.rest.revoke_token(access_token)  # never keep OAuth tokens
+            await rt.rest.add_guild_member(rt.settings.home_guild_ids[0], user_id, access_token)
+            joined = True
+        except (DiscordHTTPError, httpx.HTTPError):
+            log.warning("guild join failed")
+            joined = False
+    # The access token goes out of scope here: never stored, and left to expire (see module docstring).
 
     premium_type = me.get("premium_type") if isinstance(me.get("premium_type"), int) else None
     record = await rt.repo.upsert_login(user_id, sanitize_user(me), premium_type)

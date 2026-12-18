@@ -145,7 +145,9 @@ class DiscordRest:
                 "redirect_uri": redirect_uri,
                 "scope": " ".join(scopes),
                 "state": state,
-                "prompt": "consent",
+                # Returning users who already granted these scopes skip the consent screen. A first login,
+                # or one that adds ``guilds.join``, still shows it. Requires that login does not revoke.
+                "prompt": "none",
                 "code_challenge": code_challenge,
                 "code_challenge_method": "S256",
             }
@@ -165,18 +167,6 @@ class DiscordRest:
             },
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
-
-    async def revoke_token(self, token: str) -> None:
-        try:
-            await self.request(
-                "POST",
-                "/oauth2/token/revoke",
-                auth="basic",
-                data={"token": token, "token_type_hint": "access_token"},
-                headers={"Content-Type": "application/x-www-form-urlencoded"},
-            )
-        except (DiscordHTTPError, httpx.HTTPError):
-            log.warning("failed to revoke oauth token")
 
     async def get_current_user(self, access_token: str) -> dict[str, Any]:
         return await self.request("GET", "/users/@me", auth="bearer", bearer=access_token)

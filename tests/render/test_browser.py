@@ -304,6 +304,58 @@ def test_review_v2_file_and_emojis(page, render_client, monkeypatch):
 
 
 @pytest.mark.skipif(not (WEB_BUILD / "200.html").is_file(), reason="Build the dashboard with npm run build")
+def test_import_select_all_and_slug_prefix_on_phones(page, render_client, monkeypatch):
+    monkeypatch.setenv(BUILD_DIR_ENV, str(WEB_BUILD))
+    client, _ = render_client
+    errors = []
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    page.set_viewport_size({"width": 320, "height": 844})
+    page.goto(ORIGIN + "/dashboard")
+
+    # The host prefix must not shrink while there is room, and must keep "/@" beside the input.
+    prefix = page.locator("#slug .prefix")
+    geometry = """el => {
+        const box = el.getBoundingClientRect(), text = el.querySelector('bdi').getBoundingClientRect();
+        const input = el.parentElement.querySelector('input').getBoundingClientRect();
+        return {clipped: el.scrollWidth > el.clientWidth, right: text.right - box.right, input: input.width};
+    }"""
+    fits = prefix.evaluate(geometry)
+    assert prefix.inner_text() == "testserver/@" and not fits["clipped"] and abs(fits["right"]) <= 1, fits
+    prefix.locator("bdi").evaluate("el => el.textContent = 'a-very-long-self-hosted-subdomain.example.org/@'")
+    long = prefix.evaluate(geometry)
+    assert long["clipped"] and abs(long["right"]) <= 1 and long["input"] >= 60, long
+
+    imports = page.locator("#import")
+    raw = {
+        "version": 1,
+        "user_id": USER_ID,
+        "bio": "all of it",
+        "pronouns": "they/them",
+        "badges": [{"id": "future", "name": "Game award"}],
+    }
+    imports.get_by_label("Paste your version 1 or 2 export").fill(json.dumps(raw))
+    imports.get_by_text("Review on this device").click()
+    everything = imports.get_by_label("Select all", exact=True)
+    fields = [imports.get_by_label(name, exact=True) for name in ("Bio", "Pronouns", "Badges")]
+    save = imports.get_by_role("button", name="Import selected fields")
+    everything.check()
+    assert all(field.is_checked() for field in fields) and save.is_enabled()
+    fields[1].uncheck()
+    assert not everything.is_checked() and everything.evaluate("el => el.indeterminate")
+    everything.check()
+    assert fields[1].is_checked() and not everything.evaluate("el => el.indeterminate")
+    everything.uncheck()
+    assert not any(field.is_checked() for field in fields) and save.is_disabled()
+    everything.check()
+    save.click()
+    page.locator("#builder article").get_by_text("all of it", exact=True).wait_for()
+    saved = client.get("/api/me").json()["data"]["profile_import"]
+    assert saved["pronouns"] == "they/them" and [b["id"] for b in saved["badges"]] == ["future"]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not errors
+
+
+@pytest.mark.skipif(not (WEB_BUILD / "200.html").is_file(), reason="Build the dashboard with npm run build")
 @pytest.mark.parametrize("width", [320, 390, 1280])
 def test_language_switch_across_frontends(page, monkeypatch, width):
     """An explicit choice persists, but a shared URL does not overwrite it or discard edits."""

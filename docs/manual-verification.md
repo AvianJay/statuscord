@@ -17,7 +17,8 @@ against real Discord services and must be verified with a real application befor
 - [ ] Reconnect/resume after network loss; restart recovers presences.
 
 ## OAuth2
-- [ ] `/auth/login` → consent → `/auth/callback` creates a session; access token is revoked afterwards.
+- [ ] `/auth/login` → consent → `/auth/callback` creates a session; the access token is not stored.
+- [ ] A second `/auth/login` (`prompt=none`) skips the consent screen and returns straight to the dashboard.
 - [ ] PKCE (`code_challenge` S256 + `code_verifier`) accepted together with the client secret.
 - [ ] `/auth/login?join=1` with `STATUSCORD_DISCORD_OAUTH_AUTO_JOIN=true` adds the user to the home guild.
 

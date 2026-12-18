@@ -62,7 +62,8 @@
 		>
 			<label for="slug-input">{t.slug.label}</label>
 			<div class="slug-input">
-				<span class="prefix" aria-hidden="true">{base.replace(/^https?:\/\//, '')}/@</span>
+				<!-- RTL clips the start of a long host; <bdi> keeps "host/@" in LTR order so "/@" stays at the end. -->
+				<span class="prefix" aria-hidden="true"><bdi>{base.replace(/^https?:\/\//, '')}/@</bdi></span>
 				<input
 					id="slug-input"
 					type="text"
@@ -105,7 +106,7 @@
 <style>
 	.slug-input {
 		display: flex;
-		align-items: stretch;
+		align-items: center;
 		border: 1px solid var(--line-strong);
 		border-radius: var(--r-m);
 		background: var(--ground-deep);
@@ -115,13 +116,14 @@
 		outline: 2px solid var(--focus);
 		outline-offset: 2px;
 	}
+	/* The prefix keeps its full width and only shrinks (from the left, with an ellipsis) when the
+	   input would otherwise drop below 8 characters. */
 	.prefix {
-		display: flex;
-		align-items: center;
+		flex: 0 1 auto;
+		min-width: 0;
 		padding-left: 0.75rem;
 		color: var(--muted);
 		white-space: nowrap;
-		max-width: 55%;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		direction: rtl;
@@ -129,12 +131,14 @@
 		font-size: 0.875rem;
 	}
 	.slug-input input {
+		flex: 1 0 8ch;
+		width: auto;
+		min-width: 0;
 		border: 0;
 		border-radius: 0;
 		padding-left: 0.1rem;
 		background: transparent;
 		font-family: var(--font-code);
-		min-width: 0;
 	}
 	.slug-input input:focus-visible {
 		outline: none;
