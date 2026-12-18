@@ -10,6 +10,7 @@ import pytest
 
 from core_helpers import USER_ID, call, gateway_presence, login, seed_user
 from statuscord.api.webapp import BUILD_DIR_ENV
+from statuscord.config import PngBackend
 from statuscord.models.customization import ProfileImport
 
 playwright = pytest.importorskip("playwright.sync_api")
@@ -107,6 +108,23 @@ def test_frame_overflow_and_expandable_badge_row(page, render_client):
     assert page.locator(".sc-badge").count() == 6
     page.get_by_text("+6", exact=True).click()
     assert page.locator(".sc-badge-list li:visible").count() == 12
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+@pytest.mark.skipif(not (WEB_BUILD / "200.html").is_file(), reason="Build the dashboard with npm run build")
+def test_github_readme_snippet(page, render_client, monkeypatch):
+    client, rt = render_client
+    monkeypatch.setenv(BUILD_DIR_ENV, str(WEB_BUILD))
+    monkeypatch.setattr(rt.settings, "png_backend", PngBackend.CHROMIUM)
+    page.goto(ORIGIN + "/dashboard")
+    page.get_by_label("Language", exact=True).select_option("zh-TW")
+    page.locator('html[lang="zh-TW"]').wait_for()
+    first = page.locator("#integrations .snippets figure").first
+    assert "GitHub README" in first.inner_text()
+    links = client.get("/api/me").json()["data"]["links"]
+    code = first.locator("code").inner_text()
+    assert code.endswith(f"]({links['card_png']}?lang=zh-TW)]({links['profile']})")
+    assert f"{links['card_svg']}?lang=zh-TW" in page.locator("#integrations").inner_text()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 

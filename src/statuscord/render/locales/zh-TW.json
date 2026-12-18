@@ -58,6 +58,8 @@
   "profile.share": "分享這則動態",
   "profile.live": "即時嵌入",
   "profile.iframe": "透過 iframe 即時更新",
+  "profile.png": "PNG 卡片",
+  "profile.standalone": "內含 HTML 的獨立 SVG 圖片",
   "profile.svg": "SVG 卡片",
   "profile.github": "適用於 GitHub README",
   "profile.badge": "狀態徽章",

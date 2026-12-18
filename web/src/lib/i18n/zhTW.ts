@@ -318,14 +318,14 @@ export const zhTW: Messages = {
 		unpublishedHint: '只有在公開期間，這些頁面才會顯示你的個人資料。'
 	},
 	integrations: {
-		lead: '複製程式碼片段，在其他地方顯示你的動態。內容會即時更新。',
+		lead: '複製下方程式碼，分享你的 Discord 動態。圖片可能因快取而延遲更新。',
 		unpublished: '目前未公開。這些連結在公開前會顯示「找不到」。',
 		snippets: {
-			markdown: ['Markdown 卡片', '適用於 GitHub README 或其他 Markdown 頁面。'],
+			markdown: ['Markdown 卡片（SVG）', '適用於支援 SVG 內嵌 HTML 的平台。若無法顯示，請改用精簡徽章。'],
 			html: ['HTML 圖片', '連至你個人頁面的卡片圖片。'],
 			iframe: ['嵌入式卡片（iframe）', '無須重新載入頁面就會更新的即時卡片。'],
 			badge: ['精簡徽章', '適合放在 README 的小型狀態徽章。'],
-			png: ['PNG 卡片', '適用於不支援 SVG 圖片的地方。'],
+			png: ['GitHub README（PNG）', '複製這段 Markdown，即可在 README 顯示可點擊的靜態卡片。'],
 			curl: ['REST API', '取得 Lanyard 格式的動態 JSON 資料。'],
 			websocket: ['WebSocket（JavaScript）', '使用 Lanyard 通訊協定取得即時更新。']
 		} as Record<string, [string, string]>,

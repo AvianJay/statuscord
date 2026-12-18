@@ -318,14 +318,14 @@ export const en = {
 		unpublishedHint: 'These pages show your profile only while publishing is on.'
 	},
 	integrations: {
-		lead: 'Copy a snippet to show your presence somewhere else. Everything updates live.',
+		lead: 'Copy a snippet to share your presence. Cached images may take time to update.',
 		unpublished: 'Publishing is off, so these links answer “not found” until you switch it on.',
 		snippets: {
-			markdown: ['Markdown card', 'For a GitHub README or any Markdown page.'],
+			markdown: ['Markdown card (SVG)', 'For viewers that support HTML inside SVG. If the card is missing, try the compact badge.'],
 			html: ['HTML image', 'A card image that links to your profile.'],
 			iframe: ['Embed (iframe)', 'A live card that updates without reloading the page.'],
 			badge: ['Compact badge', 'A small status badge for READMEs.'],
-			png: ['PNG card', 'For places that don’t accept SVG images.'],
+			png: ['GitHub README (PNG)', 'Paste this Markdown into your README to show a static card that links to your profile.'],
 			curl: ['REST API', 'Your presence as JSON, in the Lanyard format.'],
 			websocket: ['WebSocket (JavaScript)', 'Live updates using the Lanyard protocol.']
 		} as Record<string, [string, string]>,

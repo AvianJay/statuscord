@@ -318,14 +318,14 @@ export const ja: Messages = {
 		unpublishedHint: 'これらのページにプロフィールが表示されるのは公開中のみです。'
 	},
 	integrations: {
-		lead: 'コードをコピーして、他の場所にもステータスを表示できます。内容はリアルタイムで更新されます。',
+		lead: 'コードをコピーしてステータスを共有できます。キャッシュにより画像の更新が遅れることがあります。',
 		unpublished: '現在は非公開です。公開するまでリンク先は「見つかりません」と表示されます。',
 		snippets: {
-			markdown: ['Markdown カード', 'GitHub の README や Markdown ページ向けです。'],
+			markdown: ['Markdown カード（SVG）', 'SVG 内の HTML に対応した環境向けです。表示されない場合はコンパクトバッジをお試しください。'],
 			html: ['HTML 画像', 'プロフィールへのリンク付きカード画像です。'],
 			iframe: ['埋め込み（iframe）', 'ページの再読み込みなしで更新されるカードです。'],
 			badge: ['コンパクトバッジ', 'README 用の小さなステータスバッジです。'],
-			png: ['PNG カード', 'SVG 画像を使えない場合に適しています。'],
+			png: ['GitHub README（PNG）', 'この Markdown を README に貼ると、プロフィールへのリンク付きの静止画が表示されます。'],
 			curl: ['REST API', 'ステータスを Lanyard 形式の JSON で取得します。'],
 			websocket: ['WebSocket（JavaScript）', 'Lanyard プロトコルでリアルタイムの更新を受け取ります。']
 		} as Record<string, [string, string]>,

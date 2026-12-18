@@ -22,7 +22,10 @@
     <h2>{{ t('profile.share') }}</h2>
     <ul>
       <li><a href="{{ links.embed }}">{{ t('profile.live') }}</a><span>{{ t('profile.iframe') }}</span></li>
-      <li><a href="{{ links.card_svg }}">{{ t('profile.svg') }}</a><span>{{ t('profile.github') }}</span></li>
+      {% if png_enabled %}
+      <li><a href="{{ links.card_png }}">{{ t('profile.png') }}</a><span>{{ t('profile.github') }}</span></li>
+      {% endif %}
+      <li><a href="{{ links.card_svg }}">{{ t('profile.svg') }}</a><span>{{ t('profile.standalone') }}</span></li>
       <li><a href="{{ links.badge_svg }}">{{ t('profile.badge') }}</a><span>{{ t('profile.shields') }}</span></li>
       <li><a href="{{ links.api }}">JSON API</a><span>{{ t('profile.compatible') }}</span></li>
     </ul>

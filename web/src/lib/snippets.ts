@@ -134,7 +134,7 @@ export function buildSnippets(input: SnippetInput): Snippet[] {
 		}
 	];
 	if (input.pngEnabled) {
-		snippets.push({
+		snippets.unshift({
 			id: 'png',
 			language: 'markdown',
 			code: `[![${markdownText(alt)}](${markdownUrl(links.card_png)})](${markdownUrl(links.profile)})`
