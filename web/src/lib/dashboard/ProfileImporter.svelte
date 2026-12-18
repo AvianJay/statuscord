@@ -23,6 +23,8 @@
 	let fields = $state<ImportField[]>([]);
 	let excluded = $state<string[]>([]);
 	let badgeOrder = $state<string[]>([]);
+	let keys = $derived(review ? available(review) : []);
+	let allPicked = $derived(keys.length > 0 && keys.every(k => fields.includes(k)));
 	let badges = $derived(review ? badgeChoices(review) : []);
 	let picked = $derived(review && selected(review, fields, excluded, badgeOrder));
 	let canSave = $derived(picked && Object.keys(picked).some(k => !['version', 'user_id', 'generated_at', 'source'].includes(k)));
@@ -106,7 +108,10 @@
 		<button type="button" class="btn" disabled={!raw.trim() || saver.saving} onclick={inspect}>{i.review}</button>
 		{#if review}
 			<h3>{i.select}</h3>
-			{#each available(review) as key (key)}
+			<label class="select-all"><input type="checkbox"
+				bind:checked={() => allPicked, on => fields = on ? [...keys] : []}
+				bind:indeterminate={() => fields.length > 0 && !allPicked, () => {}} /> {i.selectAll}</label>
+			{#each keys as key (key)}
 				{@const value = reviewValue(review, key)}
 				<div class="item">
 					<label><input type="checkbox" bind:group={fields} value={key} /> {i.fields[key]}</label>
@@ -148,6 +153,7 @@
 	summary, label { font-weight: 650; cursor: pointer; }
 	label { display: block; }
 	input[type=file] { display: block; max-width: 100%; }
+	.select-all { padding-bottom: .6rem; border-bottom: 1px solid var(--line); }
 	.rows { max-height: 24rem; overflow: auto; }
 	details p { margin: .7rem 0; }
 	pre { max-height: 14rem; font-size: var(--fs-small); overflow: auto; white-space: pre-wrap;

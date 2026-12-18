@@ -109,6 +109,7 @@ export const en = {
 		omit: 'Exclude item',
 		review: 'Review on this device',
 		select: 'Choose what to import',
+		selectAll: 'Select all',
 		warning: 'Saving replaces your previous import. Selected fields are user-provided and may appear immediately on a published profile. Profile edits take priority; removing an edit restores the imported value.',
 		visibility: 'Only displayed badges appear on your profile. Badge visibility also controls Nitro and boost. Link visibility controls connections. Profile edits take priority over imported values.',
 		account: 'This export does not match your signed-in Discord account.',
