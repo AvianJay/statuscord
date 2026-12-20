@@ -37,7 +37,7 @@ COMMANDS: list[dict[str, Any]] = [
     {
         "name": "statuscord",
         "type": 1,
-        "description": "Links to your Statuscord dashboard and profile",
+        "description": "Get links to your Statuscord dashboard and profile",
         "integration_types": [0, 1],
         "contexts": [0, 1, 2],
     },
@@ -91,7 +91,7 @@ class CommandHandler:
         if snapshot is None:
             return {
                 "flags": 1 << 6,
-                "content": "This user has not published their presence on Statuscord.",
+                "content": "They haven’t published their presence on Statuscord yet.",
                 "allowed_mentions": {"parse": []},
             }
         url = self.rt.profile_url(snapshot.user_id, snapshot.slug)
@@ -102,7 +102,7 @@ class CommandHandler:
         base = self.rt.settings.public_url
         uid = self._invoker(interaction)
         text = (
-            f"**Statuscord** — publish your Discord presence anywhere (opt-in).\n"
+            f"**Statuscord** — put your Discord presence anywhere (opt-in).\n"
             f"Dashboard: {base}/dashboard\n"
         )
         if uid:

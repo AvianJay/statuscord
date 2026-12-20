@@ -46,10 +46,10 @@ export const widgetName = lookup({
 });
 
 export const widgetDescription = lookup({
-	header: ['橫幅、頭像與上線狀態、顯示名稱、使用者名稱、人稱代名詞和伺服器標籤', 'バナー、状態付きアバター、表示名、ユーザー名、代名詞、サーバータグ'],
+	header: ['橫幅、頭像與上線狀態、顯示名稱、帳號名稱、代名詞和伺服器標籤', 'バナー、状態付きアバター、表示名、ユーザー名、代名詞、サーバータグ'],
 	badges: ['個人資料徽章', 'プロフィールのバッジ'],
 	custom_status: ['自訂狀態和表情符號', 'カスタムステータスと絵文字'],
-	bio: ['Statuscord 自我介紹（支援部分 Discord Markdown 語法）', 'Statuscord の自己紹介（Discord Markdown の一部に対応）'],
+	bio: ['Statuscord 自介（支援常用 Discord Markdown）', 'Statuscord の自己紹介（Discord Markdown の一部に対応）'],
 	activities: ['遊戲及其他 Rich Presence 動態', 'ゲームなどのリッチプレゼンス'],
 	spotify: ['正在聆聽的歌曲、封面和播放進度', '再生中の曲、ジャケット、再生位置'],
 	platforms: ['電腦、手機和網頁版圖示，以各裝置的狀態著色', 'PC、スマホ、ブラウザのアイコンを各デバイスの状態に合わせて色分け'],
@@ -178,13 +178,13 @@ export const badgeOption = lookup({
 });
 
 export const apiError = lookup({
-	consent_required: ['請先確認公開須知。', '公開に関する注意事項を確認してください。'],
-	invalid_import: ['匯入欄位無效，請檢查匯出資料後再試。', 'インポート項目が無効です。データを確認して再試行してください。'],
-	empty_import: ['請至少選取一個欄位。', '項目を 1 つ以上選択してください。'],
-	wrong_account: ['匯出資料與目前登入的 Discord 帳號不符。', '現在ログイン中の Discord アカウントとデータが一致しません。'],
-	invalid_format: ['檔案格式或版本不受支援。', 'ファイル形式またはバージョンが未対応です。'],
-	too_large: ['檔案大小超過限制。', 'ファイルサイズが上限を超えています。'],
-	invalid_badge: ['含有不支援的徽章。', '未対応のバッジが含まれています。'],
-	invalid_slug: ['個人網址無效。', 'プロフィール URL が無効です。'],
-	slug_taken: ['這個網址已有人使用，請選擇其他網址。', 'この URL はすでに使われています。別の URL をお選びください。']
+	consent_required: ['請先勾選公開須知。', '公開に関する注意事項を確認してください。'],
+	invalid_import: ['匯入欄位有誤，檢查一下匯出資料再試。', 'インポート項目が無効です。データを確認して再試行してください。'],
+	empty_import: ['至少要勾一個欄位。', '項目を 1 つ以上選択してください。'],
+	wrong_account: ['這份匯出資料跟目前登入的 Discord 帳號對不上。', '現在ログイン中の Discord アカウントとデータが一致しません。'],
+	invalid_format: ['不支援這個檔案格式或版本。', 'ファイル形式またはバージョンが未対応です。'],
+	too_large: ['檔案超過大小上限了。', 'ファイルサイズが上限を超えています。'],
+	invalid_badge: ['裡面有不支援的徽章。', '未対応のバッジが含まれています。'],
+	invalid_slug: ['這個個人網址不能用。', 'プロフィール URL が無効です。'],
+	slug_taken: ['這個網址已經有人用了，換一個吧。', 'この URL はすでに使われています。別の URL をお選びください。']
 });
