@@ -122,6 +122,9 @@ class Activity(Model):
     flags: int = 0
     emoji: Emoji | None = None
     sync_id: str | None = None
+    application_icon_url: str | None = None
+    """Application icon, resolved at snapshot time for activities without artwork of their own
+    (what Discord's client shows for a detected game). Never stored."""
 
     raw: dict[str, Any] | None = Field(default=None, exclude=True, repr=False)
     """Original provider object (Discord gateway activity). Used for Lanyard compatibility."""
@@ -179,8 +182,21 @@ class Presence(Model):
         return self.platforms.get(platform)
 
     def rich_activities(self) -> list[Activity]:
-        """Activities except custom status and the Spotify listening activity."""
-        return [a for a in self.activities if not a.is_custom_status and not a.is_spotify]
+        """Activities except custom status and the Spotify listening activity.
+
+        The gateway can report one game twice (e.g. two detected processes of the same
+        application); like Discord's client, only the first of identical-looking entries is kept.
+        """
+        seen: set[tuple[Any, ...]] = set()
+        result: list[Activity] = []
+        for a in self.activities:
+            if a.is_custom_status or a.is_spotify:
+                continue
+            key = (a.type, a.application_id, a.name, a.details, a.state, a.party.id if a.party else None)
+            if key not in seen:
+                seen.add(key)
+                result.append(a)
+        return result
 
     @classmethod
     def offline(cls) -> Presence:

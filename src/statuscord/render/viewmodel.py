@@ -331,7 +331,7 @@ def _activity_vm(activity: Activity, now_ms: int, t: Translator) -> ActivityVM:
         details=clean(activity.details, 128),
         state=clean(activity.state, 128),
         party=party,
-        large_image=_image_url(large.url) if large else None,
+        large_image=_image_url((large.url if large else None) or activity.application_icon_url),
         large_text=clean(large.text, 128) if large else "",
         small_image=_image_url(small.url) if small else None,
         small_text=clean(small.text, 128) if small else "",
