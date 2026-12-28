@@ -141,6 +141,7 @@ class Runtime:
         if self.renderer is not None and hasattr(self.renderer, "close"):
             await self.renderer.close()
         await self.snapshots.collectibles.close()
+        await self.snapshots.app_icons.close()
         await self.bus.close()
         await self.store.close()
         if self.rest is not None:

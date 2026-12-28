@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -12,6 +13,13 @@ from core_helpers import make_settings
 from statuscord.app import create_app
 from statuscord.config import Settings
 from statuscord.runtime import Runtime
+from statuscord.services import appicons
+
+
+@pytest.fixture(autouse=True)
+def _offline_app_icons(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Application icon lookups never reach discord.com from the test suite."""
+    monkeypatch.setattr(appicons, "TRANSPORT", httpx.MockTransport(lambda request: httpx.Response(404)))
 
 
 @pytest.fixture

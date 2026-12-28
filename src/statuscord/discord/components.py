@@ -165,7 +165,8 @@ def _activity_section(activity: Activity, opts: BuildOptions) -> dict[str, Any]:
     elif ts and ts.start:
         lines.append(f"-# for {_ts(ts.start)}".replace("for <t:", "since <t:"))
     image = activity.large_image or activity.small_image
-    return _section(lines, _thumbnail(image.url if image else None, image.text if image else None, opts))
+    url = (image.url if image else None) or activity.application_icon_url
+    return _section(lines, _thumbnail(url, image.text if image else None, opts))
 
 
 def _valid_image(url: object) -> bool:
