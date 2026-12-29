@@ -461,6 +461,9 @@ class EmbedLayout(Data):
     links: list[Link] = Field(default_factory=list, max_length=4)
     # Connected-account buttons show only their brand emoji (accounts without one keep a label).
     connection_icons_only: bool = False
+    # One link row ending in a menu with the accounts and the links that don't fit. Off by default: before
+    # iOS 359.1 / Android 359.24 the menu doesn't open in link previews (discord-api-docs#8800).
+    overflow_menu: bool = False
 
     @field_validator("max_badges")
     @classmethod

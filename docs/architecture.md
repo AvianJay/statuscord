@@ -183,7 +183,8 @@ the data themselves (always labelled as user-provided).
 | Link previews | **Component Embeds** (`discord:component-embed`, ≤ 3,000 bytes, ≤ 40 components) | C, young ("subject to change"), ~30 min cache | inline payload built from the same snapshot, degraded to fit |
 | Link previews | Application emoji inside component embeds | E (community-observed; owner-verified on link buttons 2026-12-16) | on by default; `STATUSCORD_DISCORD_COMPONENT_EMBED_APP_EMOJI=false` to disable |
 | Link previews | arbitrary guild emoji in component embeds | E / unverified | shown as `:name:` text |
-| Messages | Components V2 bot messages (`IS_COMPONENTS_V2`), app emoji | C | `/presence` slash command |
+| Link previews | Overflow Menus and Collapsibles in component embeds | C since 2026-12-23; menus need iOS 359.1 / Android 359.24 | opt-in menu for accounts and extra links; Collapsibles not used (byte budget) |
+| Messages | Components V2 bot messages (`IS_COMPONENTS_V2`), app emoji | C | `/presence` slash command; long bios and later activities in Collapsibles |
 | Emoji | Application Emojis: 2,000/app, 256 KiB, 128×128 | C | `statuscord assets emoji` CLI (dry-run default, never deletes) |
 
 ## 6. Technology decisions

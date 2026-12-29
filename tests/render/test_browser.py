@@ -266,6 +266,50 @@ def test_dashboard_profile_import_and_link_layout(page, render_client, monkeypat
 
 
 @pytest.mark.skipif(not (WEB_BUILD / "200.html").is_file(), reason="Build the dashboard with npm run build")
+def test_overflow_menu_in_link_preview(page, render_client, monkeypatch):
+    monkeypatch.setenv(BUILD_DIR_ENV, str(WEB_BUILD))
+    client, rt = render_client
+    accounts = [{"type": "github", "name": f"user{i}"} for i in range(3)]
+    imported = ProfileImport.model_validate(
+        {"version": 1, "user_id": USER_ID, "connected_accounts": accounts}
+    )
+    call(client, rt.repo.save_extra, USER_ID, imported)
+    errors = []
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    page.goto(ORIGIN + "/dashboard")
+    builder = page.locator("#builder")
+    preview = builder.get_by_role("article")
+    more = preview.get_by_role("button", name="More links")
+    tuck = builder.get_by_role("switch", name="Tuck accounts into a menu")
+    icons_only = builder.get_by_role("switch", name="Show connected accounts as icon-only buttons")
+    direct = preview.locator('.buttons > span[title^="https://github.com/"]')
+    direct.first.wait_for()
+    assert direct.count() == 3 and not more.count() and icons_only.is_enabled()
+
+    tuck.check()
+    more.wait_for()
+    assert not direct.count() and icons_only.is_disabled()  # menu items always need a label
+    assert more.get_attribute("aria-expanded") == "false" and not preview.locator(".menu").count()
+    more.click()
+    assert more.get_attribute("aria-expanded") == "true"
+    items = preview.locator(".menu li")
+    assert [item.get_attribute("title") for item in items.all()] == [
+        f"https://github.com/user{i}" for i in range(3)
+    ]
+    assert "user1" in items.nth(1).inner_text()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    more.click()
+    assert not items.count()
+
+    builder.get_by_role("button", name="Save link preview").click()
+    builder.get_by_text("Saved", exact=True).wait_for()
+    assert client.get("/api/me").json()["data"]["component_layout"]["overflow_menu"] is True
+    page.reload()
+    more.wait_for()
+    assert tuck.is_checked() and not errors
+
+
+@pytest.mark.skipif(not (WEB_BUILD / "200.html").is_file(), reason="Build the dashboard with npm run build")
 def test_review_v2_file_and_emojis(page, render_client, monkeypatch):
     from statuscord.assets.emoji import badge_emoji_name
 

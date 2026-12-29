@@ -12,12 +12,15 @@ from statuscord.discord.components import (
     ACTION_ROW,
     BUTTON,
     CONTAINER,
+    MENU_ITEM,
+    OVERFLOW_MENU,
     build_component_embed,
     build_presence_components,
     validate_component_embed,
 )
 from statuscord.discord.connections import connection_url
 from statuscord.models.customization import Account, EmbedLayout
+from statuscord.models.profile import ProfileLink
 from statuscord.runtime import Runtime
 
 
@@ -112,7 +115,7 @@ def test_message_has_connection_buttons_at_the_bottom(client: TestClient, runtim
         "https://github.com/octocat",
         "https://www.twitch.tv/some_streamer",
     ]
-    assert buttons[0]["emoji"] == {"id": "1500000000000000001", "name": "brand_github", "animated": False}
+    assert buttons[0]["emoji"] == {"id": "1500000000000000001", "name": "brand_github"}
     assert buttons[0]["label"] == "octocat"
     assert "emoji" not in buttons[1] and buttons[1]["label"] == "Twitch: some_streamer"  # no emoji registered
     text = json.dumps(components, ensure_ascii=False)
@@ -186,7 +189,7 @@ def test_icon_only_connection_buttons(client: TestClient, runtime: Runtime) -> N
     assert payload is not None and validate_component_embed(payload) == []
     github, twitch = payload["component"]["components"][-1]["components"][:2]
     assert github["url"] == "https://github.com/octocat" and "label" not in github
-    assert github["emoji"] == {"id": "1500000000000000001", "name": "brand_github", "animated": False}
+    assert github["emoji"] == {"id": "1500000000000000001", "name": "brand_github"}
     assert twitch["label"] == "Twitch: some_streamer"  # no brand emoji -> the service stays named
 
     # Bot messages follow the same preference.
@@ -231,7 +234,7 @@ def test_discord_profile_button_uses_brand_discord_emoji(client: TestClient, run
 
     button = discord_button(emojis=Emojis())
     assert "label" not in button
-    assert button["emoji"] == {"id": "1582700814500102294", "name": "brand_discord", "animated": False}
+    assert button["emoji"] == {"id": "1582700814500102294", "name": "brand_discord"}
     assert discord_button(emojis=None)["emoji"]["id"] == "1582700814500102294"
 
     class OwnApplication(Emojis):  # a self-hosted application registers its own upload
@@ -255,3 +258,151 @@ def test_embed_button_needs_label_or_emoji(button, ok: bool) -> None:  # type: i
     row = {"type": ACTION_ROW, "components": [item]}
     errors = validate_component_embed({"component": {"type": CONTAINER, "components": [row]}})
     assert (errors == []) is ok, errors
+
+
+# --------------------------------------------------------------------------- overflow menu (opt-in)
+
+URL = "https://statuscord.com/@phin"
+
+
+def _links(count: int):  # type: ignore[no-untyped-def]
+    return [ProfileLink(label=f"Site {i}", url=f"https://example.org/{i}") for i in range(count)]
+
+
+def _menu_snapshot(client, runtime, *, links=0, accounts=ACCOUNTS, **layout):  # type: ignore[no-untyped-def]
+    snap = _snapshot(client, runtime, accounts)
+    return snap.model_copy(
+        update={
+            "profile": snap.profile.model_copy(update={"links": _links(links), "bio": None}),
+            "embed_layout": EmbedLayout(**{"overflow_menu": True, **layout}),
+        }
+    )
+
+
+def _accounts(count: int):  # type: ignore[no-untyped-def]
+    return [Account(type="github", name=f"user{i}") for i in range(count)]
+
+
+def _only_row(blocks):  # type: ignore[no-untyped-def]
+    """``(button labels, menu groups as lists of labels)`` of the single action row."""
+    (row,) = [block for block in blocks if block["type"] == ACTION_ROW]
+    buttons = [b.get("label") for b in row["components"] if b["type"] == BUTTON]
+    menus = [b for b in row["components"] if b["type"] == OVERFLOW_MENU]
+    assert menus == row["components"][len(buttons) :]  # the menu is always last
+    return buttons, [[item["label"] for item in g["components"]] for m in menus for g in m["groups"]]
+
+
+def _both(snap):  # type: ignore[no-untyped-def]
+    """The link preview and the bot message for one snapshot."""
+    payload = build_component_embed(snap, profile_url=URL, emojis=Emojis())
+    assert payload is not None and validate_component_embed(payload) == []
+    message = build_presence_components(snap, profile_url=URL, emojis=Emojis())
+    assert validate_component_embed({"component": message[0]}) == []
+    return payload["component"]["components"], message[0]["components"]
+
+
+def test_menu_is_off_by_default(client: TestClient, runtime: Runtime) -> None:
+    assert EmbedLayout().overflow_menu is False
+    for blocks in _both(_menu_snapshot(client, runtime, links=8, overflow_menu=False)):
+        rows = [block["components"] for block in blocks if block["type"] == ACTION_ROW]
+        assert [len(row) for row in rows] == [5, 2] and all(b["type"] == BUTTON for row in rows for b in row)
+
+
+def test_menu_holds_accounts_next_to_the_link_buttons(client: TestClient, runtime: Runtime) -> None:
+    snap = _menu_snapshot(client, runtime, links=2, connection_icons_only=True)
+    for blocks in _both(snap):
+        # Accounts keep their labels: menu items can't be icon-only.
+        assert _only_row(blocks) == ([None, "Site 0", "Site 1"], [["octocat", "Twitch: some_streamer"]])
+        text = json.dumps(blocks)
+        assert "<:brand_steam:1500000000000000002> Persona" in text  # no public URL, so still a text line
+        item = next(b for b in blocks if b["type"] == ACTION_ROW)["components"][-1]["groups"][0][
+            "components"
+        ][0]
+        assert item == {
+            "type": MENU_ITEM,
+            "style": 3,
+            "url": "https://github.com/octocat",
+            "emoji": {"id": "1500000000000000001", "name": "brand_github"},
+            "label": "octocat",
+        }
+
+
+def test_menu_takes_the_links_that_do_not_fit(client: TestClient, runtime: Runtime) -> None:
+    snap = _menu_snapshot(client, runtime, links=6)
+    shown = [None, "Site 0", "Site 1", "Site 2"]
+    for blocks in _both(snap):
+        assert _only_row(blocks) == (
+            shown,
+            [["Site 3", "Site 4", "Site 5"], ["octocat", "Twitch: some_streamer"]],
+        )
+    for blocks in _both(_menu_snapshot(client, runtime, links=6, accounts=[])):
+        assert _only_row(blocks) == (shown, [["Site 3", "Site 4", "Site 5"]])
+
+
+@pytest.mark.parametrize(
+    ("links", "accounts", "buttons", "items"),
+    [(4, 0, 5, 0), (3, 1, 5, 0), (0, 1, 2, 0), (4, 1, 4, 2), (0, 2, 1, 2), (3, 2, 4, 2)],
+)
+def test_no_menu_for_what_fits_as_buttons(  # type: ignore[no-untyped-def]
+    client: TestClient, runtime: Runtime, links, accounts, buttons, items
+) -> None:
+    snap = _menu_snapshot(client, runtime, links=links, accounts=_accounts(accounts))
+    for blocks in _both(snap):
+        shown, groups = _only_row(blocks)
+        assert (len(shown), sum(map(len, groups))) == (buttons, items)
+
+
+def test_full_menu_follows_module_order_and_reports_what_it_dropped(
+    client: TestClient, runtime: Runtime
+) -> None:
+    def build(**kwargs):  # type: ignore[no-untyped-def]
+        budget: dict[str, object] = {}
+        snap = _menu_snapshot(client, runtime, **kwargs)
+        payload = build_component_embed(snap, profile_url=URL, emojis=Emojis(), diagnostics=budget)
+        assert payload is not None and validate_component_embed(payload) == []
+        shown, groups = _only_row(payload["component"]["components"])
+        return len(shown), [len(group) for group in groups], budget["reduced"]
+
+    links_first = ["identity", "links", "connections"]
+    accounts_first = ["identity", "connections", "links"]
+    assert build(accounts=_accounts(10), modules=links_first) == (1, [8], ["connections"])
+    assert build(links=8, accounts=_accounts(8), modules=links_first) == (4, [5, 3], ["connections"])
+    assert build(links=8, accounts=_accounts(8), modules=accounts_first) == (4, [8], ["links"])
+    assert build(links=8, accounts=_accounts(3), modules=links_first) == (4, [5, 3], [])
+
+
+def test_menu_items_drop_the_emoji_before_accounts_are_dropped(client: TestClient, runtime: Runtime) -> None:
+    snap = _menu_snapshot(
+        client, runtime, accounts=_accounts(6), modules=["identity", "links", "connections"]
+    )
+
+    def build(max_bytes):  # type: ignore[no-untyped-def]
+        budget: dict[str, object] = {}
+        payload = build_component_embed(
+            snap, profile_url=URL, emojis=Emojis(), max_bytes=max_bytes, diagnostics=budget
+        )
+        assert payload is not None and validate_component_embed(payload) == []
+        _, (labels,) = _only_row(payload["component"]["components"])
+        return labels, "brand_github" in json.dumps(payload), budget
+
+    names = [f"user{i}" for i in range(6)]
+    labels, icons, budget = build(3000)
+    assert labels == names and icons and budget["reduced"] == []
+    labels, icons, smaller = build(budget["bytes"] - 1)
+    assert labels == [f"GitHub: {name}" for name in names] and not icons
+    assert smaller["reduced"] == ["connections"] and smaller["bytes"] < budget["bytes"] - 6 * 40
+    labels, _, _ = build(smaller["bytes"] - 1)
+    assert len(labels) == 5
+
+
+def test_menu_position_and_disabled_modules(client: TestClient, runtime: Runtime) -> None:
+    def kinds(modules):  # type: ignore[no-untyped-def]
+        blocks, _ = _both(_menu_snapshot(client, runtime, links=1, modules=modules))
+        return [block["type"] for block in blocks], _only_row(blocks)
+
+    accounts = ["octocat", "Twitch: some_streamer"]
+    # The shared row sits where the links are, wherever the accounts module is.
+    assert kinds(["connections", "platforms", "links"]) == ([10, 10, 1], ([None, "Site 0"], [accounts]))
+    assert kinds(["links", "platforms", "connections"]) == ([1, 10, 10], ([None, "Site 0"], [accounts]))
+    assert kinds(["platforms", "connections"]) == ([10, 10, 1], ([], [accounts]))
+    assert kinds(["platforms", "links"]) == ([10, 1], ([None, "Site 0"], []))

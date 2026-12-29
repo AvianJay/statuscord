@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ComponentPreview } from '#lib/types.js';
+	import type { ComponentPreview, EmbedLink, EmbedMenu } from '#lib/types.js';
 	import { intToHex } from '#lib/color.js';
 	import { fmt, language, t } from '#lib/i18n/index.js';
 
@@ -7,6 +7,7 @@
 	const i = $derived(t.builder);
 	const block = $derived(preview.payload?.component);
 	const budget = $derived(preview.budget);
+	let menuOpen = $state(false);
 	const names = (values: string[]) => values.map(id => i.modules[id as keyof typeof i.modules] ?? id).join(', ');
 
 	// Display a small safe subset. No innerHTML and no click-through links in a draft.
@@ -64,6 +65,12 @@
 	{/each}
 {/snippet}
 
+{#snippet face(link: EmbedLink)}
+	{#if link.emoji?.id && /^\d{17,20}$/.test(link.emoji.id)}<img class="emote" src={'https://cdn.discordapp.com/emojis/' + link.emoji.id + (link.emoji.animated ? '.gif' : '.png')} alt={link.label ? '' : link.emoji.name} referrerpolicy="no-referrer" />
+	{:else if link.emoji}{link.emoji.name}{/if}
+	{#if link.label}{link.label} ↗{/if}
+{/snippet}
+
 {#if block}
 	<article style:border-left-color={intToHex(block.accent_color ?? null, '#5865f2')} aria-label={i.preview}>
 		{#each block.components as row}
@@ -79,12 +86,19 @@
 			{:else if row.type === 10}
 				<div>{@render text(row.content)}</div>
 			{:else if row.type === 1}
-				<div class="buttons">{#each row.components as button}
-					<span title={button.url}>
-						{#if button.emoji?.id && /^\d{17,20}$/.test(button.emoji.id)}<img class="emote" src={'https://cdn.discordapp.com/emojis/' + button.emoji.id + (button.emoji.animated ? '.gif' : '.png')} alt={button.label ? '' : button.emoji.name} referrerpolicy="no-referrer" />
-						{:else if button.emoji}{button.emoji.name}{/if}
-						{#if button.label}{button.label} ↗{/if}</span>
-				{/each}</div>
+				{@const menu = row.components.find((item): item is EmbedMenu => item.type === 25)}
+				<div>
+					<div class="buttons">{#each row.components as button}
+						{#if button.type === 25}
+							<button type="button" aria-label={i.menu} aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>•••</button>
+						{:else}<span title={button.url}>{@render face(button)}</span>{/if}
+					{/each}</div>
+					{#if menu && menuOpen}
+						<div class="menu">{#each menu.groups as group}
+							<ul>{#each group.components as item}<li title={item.url}>{@render face(item)}</li>{/each}</ul>
+						{/each}</div>
+					{/if}
+				</div>
 			{/if}
 		{/each}
 	</article>
@@ -112,7 +126,12 @@
 	.identity { display: grid; grid-template-columns: minmax(0, 1fr) 3.5rem; gap: .6rem; }
 	.thumb { width: 100%; aspect-ratio: 1; border-radius: .5rem; object-fit: cover; }
 	.buttons { display: flex; gap: .4rem; flex-wrap: wrap; }
-	.buttons span { font-weight: 650; font-size: .83rem; border-radius: .4rem; padding: .4rem .6rem; background: #414552; }
+	.buttons span, .buttons button { font-weight: 650; font-size: .83rem; border-radius: .4rem; padding: .4rem .6rem; background: #414552; }
+	.buttons button { border: 0; color: inherit; font-family: inherit; cursor: pointer; }
+	.menu { width: fit-content; max-width: 100%; margin-top: .4rem; padding: .2rem .8rem; border: 1px solid #414552; border-radius: .5rem; background: #2b2e37; font-size: .83rem; font-weight: 650; }
+	.menu ul { list-style: none; margin: 0; padding: .3rem 0; }
+	.menu ul + ul { border-top: 1px solid #414552; }
+	.menu li { padding: .3rem 0; }
 	.meter { border-radius: 1rem; overflow: hidden; background: var(--raised); }
 	.meter div { background: var(--signal); height: .25rem; transition: width .15s; }
 </style>

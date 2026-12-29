@@ -284,7 +284,11 @@ def test_discord_bio_and_emoji_rows_match_dashboard_and_message(owner):
         assert rows[0]["type"] == 12 and rows[1]["accessory"]["type"] == 11
         assert rows[2]["content"] == "<:desktop_online:111111111111111111> <:mobile_idle:222222222222222222>"
         assert rows[3]["content"] == "<:badge_event:333333333333333333>"
-        assert rows[4]["content"].startswith(bio)
+        block = rows[4]
+        if root is message[0]:  # only the message collapses a long bio
+            assert block["type"] == 24 and [set(item) for item in block["items"]] == [{"label", "components"}]
+            block = block["items"][0]["components"][0]
+        assert block["content"].startswith(bio)
         for invalid in ("@here", "@everyone", "<@", "<#", "</script>", "javascript:", "Missing icon"):
             assert invalid not in str(rows)
         for note in ("snapshot", "self-declared", "calculated", "user-set"):

@@ -107,6 +107,9 @@ cards, SVG and PNG. Hide or reorder modules with the handles or arrow buttons. I
 on space if enabled; move other important items higher. Toggle avatar separately, adjust accent, or add
 Markdown and up to four HTTPS buttons with optional Unicode emoji. Visibility settings still apply.
 The built-in Discord button links to the account; the remaining slots use your custom buttons first.
+**Tuck accounts into a menu** moves connected accounts, and links that don't fit, behind a `•••` button at the
+end of that row. It holds up to eight items. Older Discord mobile apps can't open it in link previews, so it is
+off by default. `/presence` follows the same setting.
 
 Cards show up to six badges and a `+N` counter. Expand the row on a web card to see the full list.
 Link previews start at six badges and three activities (including Spotify), not storage limits.
