@@ -234,7 +234,7 @@ account; if supplied, both must match. Version 1 still accepts top-level `bio`, 
   "avatar": true, "accent_color": null, "max_badges": 6, "max_activities": 3,
   "badges": null, "activities": null, "markdown": "**Hello**", "profile_links": true,
   "links": [{"label":"Site","url":"https://example.org/","emoji":"🌱"}],
-  "connection_icons_only": false
+  "connection_icons_only": false, "overflow_menu": false
 }
 ```
 
@@ -248,6 +248,12 @@ URL (for example PlayStation, or Steam without its public ID) are listed on one 
 "Service: name"); labelled buttons also shrink to icon-only before accounts are dropped to fit. The built-in
 Discord button has no text label and carries the `brand_discord` Application Emoji (registry entry, else Statuscord's
 `1582700814500102294`) when application emoji are enabled.
+`overflow_menu: true` merges link and account buttons into one row that ends in an Overflow Menu. The Discord
+button and the first links stay buttons; every account and any links that don't fit move into the menu, which
+holds up to eight items. Module order decides who gets them, and there is no menu when it would hold only one.
+Menu items need a label, so `connection_icons_only` has no effect; when space is tight, accounts drop their
+emoji and read "Service: name" before any are left out. The menu is off by default because, in link previews,
+it doesn't open in Discord for iOS before 359.1 or Android before 359.24.
 Hiding `links` in visibility settings also hides connected accounts. The preview returns
 `layout`, `payload` (null for Open Graph fallback), options and `budget` (serialized bytes, components,
 gallery items, text length and reduced/omitted module names). Only the resulting Component Embed, not

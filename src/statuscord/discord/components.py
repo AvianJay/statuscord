@@ -6,10 +6,13 @@ Shared block builders serve two targets (docs/research/discord-component-embed.m
   ``{"component": <Container>}`` placed in the page as
   ``<script id="discord:component-embed" type="application/vnd.discord.component-embed+json">``.
   Display-only; ≤ 3,000 bytes (as written into the page); ≤ 40 components incl. the Container;
-  exactly one top-level Container; link buttons only with whitelisted keys; media items carry only
-  ``url``; no ``id`` fields (invalid ids make the embed disappear). Discord caches previews ~30 min.
+  exactly one top-level Container; link buttons and link menu items only, with whitelisted keys; media
+  items carry only ``url``; no ``id`` fields (invalid ids make the embed disappear). Discord caches
+  previews ~30 min.
 * **Bot message** (slash command replies): ``{"flags": IS_COMPONENTS_V2, "components": [...]}``;
-  ≤ 40 components, ≤ 4,000 Text Display characters.
+  ≤ 40 components, ≤ 4,000 Text Display characters. Long bios and later activities start collapsed.
+
+The owner can opt in to an Overflow Menu for connected accounts and extra links on both.
 
 Per-platform indicators use Statuscord Application Emojis
 (``desktop_online`` …) from the emoji registry, falling back to Unicode.
@@ -20,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Protocol
@@ -32,7 +36,7 @@ from ..models.presence import PLATFORM_ORDER, Activity, ActivityType, Presence, 
 from ..models.profile import Badge
 from ..models.snapshot import UserSnapshot
 from ..render.markdown import MARKDOWN_LINK
-from ..render.text import clean
+from ..render.text import clean, wrap_lines
 from .connections import connection_emoji_name, connection_label, connection_url
 
 IS_COMPONENTS_V2 = 1 << 15
@@ -48,15 +52,36 @@ ACTION_ROW, BUTTON, SECTION, TEXT_DISPLAY, THUMBNAIL, MEDIA_GALLERY, SEPARATOR, 
     14,
     17,
 )
+COLLAPSIBLE, OVERFLOW_MENU, MENU_ITEM = 24, 25, 26
 BUTTON_LINK = 5
+MENU_ITEM_LINK = 3
 
 MAX_COMPONENTS = 40
 MAX_TEXT_TOTAL = 4000
+MAX_ROW = 5  # buttons and Overflow Menus combined
+MAX_MENU_ITEMS = 8  # over all groups of one menu
+MAX_COLLAPSIBLE_ITEMS = 10
+LONG_BIO_LINES = 5  # longer bios start collapsed in bot messages
+# Allowed in a Container and in a Collapsible item.
+CONTENT_TYPES = {SECTION, TEXT_DISPLAY, ACTION_ROW, MEDIA_GALLERY, SEPARATOR}
 EMBED_MAX_BYTES = 3000
 EMBED_ALLOWED_TYPES = frozenset(
-    {ACTION_ROW, BUTTON, SECTION, TEXT_DISPLAY, THUMBNAIL, MEDIA_GALLERY, SEPARATOR, CONTAINER}
+    {
+        ACTION_ROW,
+        BUTTON,
+        SECTION,
+        TEXT_DISPLAY,
+        THUMBNAIL,
+        MEDIA_GALLERY,
+        SEPARATOR,
+        CONTAINER,
+        COLLAPSIBLE,
+        OVERFLOW_MENU,
+        MENU_ITEM,
+    }
 )
 EMBED_BUTTON_KEYS = frozenset({"id", "type", "url", "style", "label", "emoji", "disabled"})
+EMBED_MENU_ITEM_KEYS = EMBED_BUTTON_KEYS | {"description"}
 _CUSTOM_EMOJI_ID = re.compile(r"^[0-9]{17,20}$")
 _CUSTOM_EMOJI_NAME = re.compile(r"^[A-Za-z0-9_]{2,32}$")
 EMBED_MEDIA_EXTENSIONS = (".png", ".gif", ".jpg", ".jpeg", ".webp", ".avif")
@@ -95,6 +120,7 @@ class BuildOptions:
     detail_len: int = 128
     max_connections: int = 10
     connection_labels: bool = True  # False: icon-only buttons for accounts with a brand emoji
+    collapse: bool = False  # True: long bios and every activity after the first go into Collapsibles
 
 
 # --------------------------------------------------------------------------- text helpers
@@ -133,10 +159,19 @@ def _section(lines: list[str], accessory: dict[str, Any] | None) -> dict[str, An
     return {"type": SECTION, "components": [_text(content)], "accessory": accessory}
 
 
+def _collapsible(items: list[dict[str, Any]]) -> dict[str, Any]:
+    return {"type": COLLAPSIBLE, "items": items}
+
+
 def _emoji(emojis: EmojiSource | None, opts: BuildOptions, name: str, fallback: str) -> str:
     if emojis is None or not opts.app_emoji:
         return fallback
     return emojis.markdown(name, fallback)
+
+
+def _partial_emoji(emoji: dict[str, Any]) -> dict[str, Any]:
+    """Omit the default ``animated: false``: 17 bytes per button, and discord.py never sends it."""
+    return {k: v for k, v in emoji.items() if k != "animated" or v}
 
 
 def _activity_type(value: int) -> ActivityType:
@@ -149,9 +184,37 @@ def _activity_type(value: int) -> ActivityType:
 # --------------------------------------------------------------------------- container builder
 
 
-def _activity_section(activity: Activity, opts: BuildOptions) -> dict[str, Any]:
+@dataclass(frozen=True, slots=True)
+class ActivityCard:
+    """One activity, shown in full or as a Collapsible item (whose texts are plain, not markdown)."""
+
+    title: str
+    summary: str
+    lines: list[str]
+    thumbnail: dict[str, Any] | None
+
+    def block(self, *, image: bool = True) -> dict[str, Any]:
+        return _section([f"**{escape_md(self.title)}**", *self.lines], self.thumbnail if image else None)
+
+    def item(self, *, image: bool = True) -> dict[str, Any]:
+        # The label already names the activity; repeat it only when there is nothing else to reveal.
+        lines = [line for line in self.lines if line] or [f"**{escape_md(self.title)}**"]
+        item: dict[str, Any] = {"label": clean(self.title, 100)}
+        if summary := clean(self.summary, 100):
+            item["description"] = summary
+        item["components"] = [_section(lines, self.thumbnail if image else None)]
+        return item
+
+
+def _activity_blocks(cards: list[ActivityCard], opts: BuildOptions, *, image: bool) -> list[dict[str, Any]]:
+    if not opts.collapse or len(cards) < 2:
+        return [card.block(image=image) for card in cards]
+    return [cards[0].block(image=image), _collapsible([card.item(image=image) for card in cards[1:]])]
+
+
+def _activity_card(activity: Activity, opts: BuildOptions) -> ActivityCard:
     verb = ACTIVITY_VERBS.get(_activity_type(activity.type), "Playing")
-    lines = [f"**{verb} {escape_md(activity.name, 100)}**"]
+    lines = []
     if activity.details:
         lines.append(escape_md(activity.details, opts.detail_len))
     if activity.state:
@@ -166,7 +229,12 @@ def _activity_section(activity: Activity, opts: BuildOptions) -> dict[str, Any]:
         lines.append(f"-# for {_ts(ts.start)}".replace("for <t:", "since <t:"))
     image = activity.large_image or activity.small_image
     url = (image.url if image else None) or activity.application_icon_url
-    return _section(lines, _thumbnail(url, image.text if image else None, opts))
+    return ActivityCard(
+        title=f"{verb} {clean(activity.name, 100)}",
+        summary=activity.details or activity.state or "",
+        lines=lines,
+        thumbnail=_thumbnail(url, image.text if image else None, opts),
+    )
 
 
 def _valid_image(url: object) -> bool:
@@ -236,12 +304,11 @@ def _badge_icon(badge: Badge, emojis: EmojiSource | None) -> str:
     return "" if badge.icon_hash or badge.tier else emojis.markdown(badge_emoji_name(badge.id))
 
 
-def _spotify(presence: Presence, opts: BuildOptions) -> dict[str, Any] | None:
+def _spotify_card(presence: Presence, opts: BuildOptions) -> ActivityCard | None:
     if presence.spotify:
         sp = presence.spotify
         song = escape_md(sp.song, 100)
         lines = [
-            "**Listening to Spotify**",
             f"[{song}]({sp.track_url})"
             if sp.track_url
             and song
@@ -254,7 +321,12 @@ def _spotify(presence: Presence, opts: BuildOptions) -> dict[str, Any] | None:
             lines.append(f"-# on {escape_md(sp.album, 80)}")
         if sp.timestamps and sp.timestamps.end:
             lines.append(f"-# ends {_ts(sp.timestamps.end)}")
-        return _section(lines, _thumbnail(sp.album_art_url, sp.album, opts))
+        return ActivityCard(
+            title="Listening to Spotify",
+            summary=" · ".join(part for part in (sp.song, sp.artist) if part),
+            lines=lines,
+            thumbnail=_thumbnail(sp.album_art_url, sp.album, opts),
+        )
     return None
 
 
@@ -282,7 +354,7 @@ def _connection_parts(
             emoji = getter(emoji_name) if getter else None
             button: dict[str, Any] = {"type": BUTTON, "style": BUTTON_LINK, "url": url}
             if emoji:
-                button["emoji"] = emoji
+                button["emoji"] = _partial_emoji(emoji)
                 if opts.connection_labels:
                     button["label"] = clean(name, 64)
             else:  # without its brand emoji the service must be named
@@ -301,11 +373,30 @@ def _connection_parts(
 def _discord_emoji(emojis: EmojiSource | None) -> dict[str, Any]:
     getter = getattr(emojis, "component_emoji", None) if emojis is not None else None
     registered = getter(DISCORD_EMOJI_NAME) if getter else None
-    return registered or {"id": DISCORD_PROFILE_EMOJI_ID, "name": DISCORD_EMOJI_NAME, "animated": False}
+    return _partial_emoji(registered or {"id": DISCORD_PROFILE_EMOJI_ID, "name": DISCORD_EMOJI_NAME})
 
 
 def _button_rows(buttons: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [{"type": ACTION_ROW, "components": buttons[i : i + 5]} for i in range(0, len(buttons), 5)]
+    return [
+        {"type": ACTION_ROW, "components": buttons[i : i + MAX_ROW]} for i in range(0, len(buttons), MAX_ROW)
+    ]
+
+
+def _menu_row(links: list[dict[str, Any]], accounts: list[dict[str, Any]]) -> dict[str, Any]:
+    """One row of link buttons, ending in a menu with every account and the links that don't fit.
+
+    Menu items take the same keys as labelled link buttons. The Discord button has no label, but as
+    the first link it is always a button.
+    """
+    if len(accounts) < 2 and len(links) + len(accounts) <= MAX_ROW:  # a one-item menu only adds a click
+        return {"type": ACTION_ROW, "components": [*links, *accounts]}
+    groups = [
+        {"components": [{**button, "type": MENU_ITEM, "style": MENU_ITEM_LINK} for button in group]}
+        for group in (links[MAX_ROW - 1 :], accounts)
+        if group
+    ]
+    menu = {"type": OVERFLOW_MENU, "groups": groups}
+    return {"type": ACTION_ROW, "components": [*links[: MAX_ROW - 1], menu]}
 
 
 def build_presence_components(
@@ -315,8 +406,12 @@ def build_presence_components(
     emojis: EmojiSource | None = None,
     now: datetime | None = None,
 ) -> list[dict[str, Any]]:
-    """Use the same visible modules and ordering as link previews, without the crawler byte cap."""
-    payload = _pack(snapshot, emojis, app_emoji=True, max_bytes=None)
+    """Use the same visible modules and ordering as link previews, without the crawler byte cap.
+
+    With no cap to keep the card short, long bios and later activities start out collapsed. Link previews
+    never do that: a Collapsible costs bytes there and could push another module out.
+    """
+    payload = _pack(snapshot, emojis, app_emoji=True, max_bytes=None, collapse=True)
     return [payload["component"]] if payload else [_text(f"<{profile_url}>")]
 
 
@@ -413,7 +508,11 @@ def _embed_modules(
         # Don't truncate mid-spoiler or mid-link, which can expose text or change the destination.
         bio = _markdown(p.bio)
         if bio.strip():
-            result["bio"] = [[_text(bio)]]
+            block = _text(bio)
+            if opts.collapse and wrap_lines(bio, 16, 480) > LONG_BIO_LINES:
+                # No description: a plain-text excerpt could give away a spoiler.
+                block = _collapsible([{"label": "About me", "components": [block]}])
+            result["bio"] = [[block]]
             if not any(token in bio for token in ("||", "https://", "```")):
                 result["bio"].extend(
                     [_text(clean(bio, n, multiline=True))] for n in (120, 40) if len(bio) > n
@@ -427,18 +526,17 @@ def _embed_modules(
     activities = activity_options(presence)
     if layout.activities is not None:
         activities = [a for key in layout.activities for a in activities if a[0] == key]
-    blocks = []
+    cards = []
     for _, _, activity in activities[: layout.max_activities]:
-        block = _spotify(presence, opts) if activity is None else _activity_section(activity, opts)
-        if block:
-            blocks.append(block)
-    if blocks:
-        result["activities"] = []
-        for stop in range(len(blocks), 0, -1):
-            result["activities"].append(blocks[:stop])
-            result["activities"].append(
-                [b["components"][0] if b["type"] == SECTION else b for b in blocks[:stop]]
-            )
+        card = _spotify_card(presence, opts) if activity is None else _activity_card(activity, opts)
+        if card:
+            cards.append(card)
+    if cards:
+        result["activities"] = [
+            _activity_blocks(cards[:stop], opts, image=image)
+            for stop in range(len(cards), 0, -1)
+            for image in (True, False)
+        ]
     if layout.markdown:
         result["markdown"] = [[_text(_markdown(layout.markdown))]]
 
@@ -453,7 +551,7 @@ def _embed_modules(
         discord_button["emoji"] = {"name": "\U0001f517"}
     buttons: list[dict[str, Any]] = [discord_button]
     for link in [*layout.links, *(p.links if layout.profile_links else [])]:
-        if len(buttons) >= 5:
+        if len(buttons) >= MAX_ROW and not layout.overflow_menu:
             break
         try:
             safe_link(link.url)
@@ -472,15 +570,23 @@ def _embed_modules(
         if link.emoji:
             button["emoji"] = {"name": link.emoji}
         buttons.append(button)
-    result["links"] = [[{"type": ACTION_ROW, "components": buttons[:n]}] for n in range(len(buttons), 0, -1)]
+    # With the overflow menu, _arrange() folds these rows and the account rows into a single row.
+    result["links"] = [_button_rows(buttons[:n]) for n in range(len(buttons), 0, -1)]
 
-    # Preferred style first, then icon-only buttons (smaller), then fewer accounts, then the text line.
-    preferred = replace(opts, connection_labels=not layout.connection_icons_only)
+    # Preferred style first, then a smaller one, then fewer accounts, then the text line.
+    menu = layout.overflow_menu
+    preferred = replace(opts, connection_labels=menu or not layout.connection_icons_only)
     line, labeled = _connection_parts(p.connected_accounts, emojis, preferred)
-    _, icons = _connection_parts(p.connected_accounts, emojis, replace(opts, connection_labels=False))
+    if menu:
+        # Menu items need a label, so the smaller style drops the emoji and names the service instead.
+        _, named = _connection_parts(p.connected_accounts, emojis, replace(opts, app_emoji=False))
+        rows = [style[:n] for n in range(len(labeled), 0, -1) for style in (labeled, named)]
+    else:
+        _, icons = _connection_parts(p.connected_accounts, emojis, replace(opts, connection_labels=False))
+        rows = [labeled] if labeled != icons else []
+        rows += [icons[:n] for n in range(len(icons), 0, -1)]
     head = [_text(line)] if line else []
-    options = [[*head, *_button_rows(labeled)]] if labeled != icons else []
-    options += [[*head, *_button_rows(icons[:n])] for n in range(len(icons), 0, -1)]
+    options = [[*head, *_button_rows(row)] for row in rows]
     if head:
         options.append(head)
     if options:
@@ -511,16 +617,37 @@ def build_component_embed(
     )
 
 
+def _arrange(
+    order: Sequence[str], admitted: dict[str, list[dict[str, Any]]], *, menu: bool
+) -> list[dict[str, Any]]:
+    """Admitted blocks in display order. ``menu`` merges link and account buttons into one row."""
+    if not menu:
+        return [block for name in order for block in admitted.get(name, ())]
+    links, accounts = (
+        [b for row in admitted.get(name, ()) if row["type"] == ACTION_ROW for b in row["components"]]
+        for name in ("links", "connections")
+    )
+    home = "links" if links else "connections"
+    blocks: list[dict[str, Any]] = []
+    for name in order:
+        rows_merged = name in ("links", "connections")
+        blocks += [b for b in admitted.get(name, ()) if not (rows_merged and b["type"] == ACTION_ROW)]
+        if name == home and (links or accounts):
+            blocks.append(_menu_row(links, accounts))
+    return blocks
+
+
 def _pack(
     snapshot: UserSnapshot,
     emojis: EmojiSource | None,
     *,
     app_emoji: bool,
     max_bytes: int | None,
+    collapse: bool = False,
     diagnostics: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     layout = snapshot.embed_layout
-    variants = _embed_modules(snapshot, emojis, BuildOptions(app_emoji=app_emoji))
+    variants = _embed_modules(snapshot, emojis, BuildOptions(app_emoji=app_emoji, collapse=collapse))
     order = layout.modules
     priority = sorted(order, key=lambda key: key != "identity")
     color = layout.accent_color if layout.accent_color is not None else snapshot.profile.accent_color
@@ -533,7 +660,7 @@ def _pack(
             continue
         for index, option in enumerate(variants[key]):
             admitted[key] = option
-            blocks = [item for name in order for item in admitted.get(name, ())]
+            blocks = _arrange(order, admitted, menu=layout.overflow_menu)
             root: dict[str, Any] = {"type": CONTAINER, "components": blocks}
             if color is not None:
                 root["accent_color"] = color & 0xFFFFFF
@@ -602,12 +729,38 @@ def _validate(payload: dict[str, Any], max_bytes: int | None) -> list[str]:
         BUTTON: EMBED_BUTTON_KEYS,
         MEDIA_GALLERY: {"type", "items"},
         SEPARATOR: {"type", "divider", "spacing"},
+        COLLAPSIBLE: {"type", "items"},
+        OVERFLOW_MENU: {"type", "groups"},
+        MENU_ITEM: EMBED_MENU_ITEM_KEYS,
     }
+
+    def check_plain(entry: dict[str, Any], key: str, limit: int, *, required: bool = False) -> None:
+        if key not in entry and not required:
+            return
+        value = entry.get(key)
+        if not isinstance(value, str) or not value.strip() or len(value) > limit:
+            errors.append(f"invalid {key} (1-{limit} characters)")
+
+    def visit_groups(groups: Any, limit: int, extra: set[str], allowed: set[int], depth: int) -> int:
+        """Collapsible items and menu groups: labelled wrappers that aren't components themselves."""
+        if not isinstance(groups, list) or not 1 <= len(groups) <= limit:
+            errors.append(f"expected 1-{limit} items or groups")
+            return 0
+        total = 0
+        for group in groups:
+            children = group.get("components") if isinstance(group, dict) else None
+            if not isinstance(children, list) or not children or set(group) - {"label", "components"} - extra:
+                errors.append("invalid item or group")
+                continue
+            total += len(children)
+            for child in children:
+                visit(child, allowed, depth + 1)
+        return total
 
     def visit(c: Any, allowed: set[int], depth: int = 0) -> None:
         nonlocal gallery_items, count, characters
         count += 1
-        if not isinstance(c, dict) or type(c.get("type")) is not int or depth > 3:
+        if not isinstance(c, dict) or type(c.get("type")) is not int or depth > 4:
             errors.append("invalid component or nesting depth")
             return
         kind = c["type"]
@@ -631,24 +784,45 @@ def _validate(payload: dict[str, Any], max_bytes: int | None) -> list[str]:
                     errors.append("invalid accent")
                 if not children:
                     errors.append("empty container")
-                child_types = {SECTION, TEXT_DISPLAY, ACTION_ROW, MEDIA_GALLERY, SEPARATOR}
+                child_types = {*CONTENT_TYPES, COLLAPSIBLE}
             elif kind == SECTION:
                 if not 1 <= len(children) <= 3:
                     errors.append("sections need 1-3 text displays")
-                visit(c.get("accessory"), {THUMBNAIL, BUTTON}, depth + 1)
+                visit(c.get("accessory"), {THUMBNAIL, BUTTON, OVERFLOW_MENU}, depth + 1)
                 child_types = {TEXT_DISPLAY}
             else:
-                if not 1 <= len(children) <= 5:
+                if not 1 <= len(children) <= MAX_ROW:
                     errors.append("action rows hold 1-5 buttons")
-                child_types = {BUTTON}
+                child_types = {BUTTON, OVERFLOW_MENU}
             for child in children:
                 visit(child, child_types, depth + 1)
         elif "components" in c or "accessory" in c:
             errors.append("leaf components may not contain children")
-        if kind == BUTTON:
-            if c.get("style") != BUTTON_LINK:
+        if kind == COLLAPSIBLE:
+            items = c.get("items")
+            visit_groups(items, MAX_COLLAPSIBLE_ITEMS, {"description", "expanded"}, CONTENT_TYPES, depth)
+            for item in items if isinstance(items, list) else []:
+                if isinstance(item, dict):
+                    check_plain(item, "label", 100, required=True)
+                    check_plain(item, "description", 100)
+                    if not isinstance(item.get("expanded", False), bool):
+                        errors.append("invalid expanded flag")
+        elif kind == OVERFLOW_MENU:
+            groups = c.get("groups")
+            if visit_groups(groups, MAX_MENU_ITEMS, set(), {MENU_ITEM}, depth) > MAX_MENU_ITEMS:
+                errors.append("menus hold 1-8 items")
+            for group in groups if isinstance(groups, list) else []:
+                if isinstance(group, dict):
+                    check_plain(group, "label", 80)
+        elif kind in (BUTTON, MENU_ITEM):
+            if kind == MENU_ITEM:
+                if c.get("style") != MENU_ITEM_LINK:
+                    errors.append("only link menu items (style 3) are allowed")
+                check_plain(c, "label", 80, required=True)
+                check_plain(c, "description", 100)
+            elif c.get("style") != BUTTON_LINK:
                 errors.append("only link buttons (style 5) are allowed")
-            if set(c) - EMBED_BUTTON_KEYS:
+            if set(c) - keys[kind]:
                 errors.append("button has disallowed keys")
             label, url = c.get("label", ""), c.get("url")
             if not isinstance(label, str) or len(label) > 80 or not (label.strip() or c.get("emoji")):
@@ -718,8 +892,11 @@ def _walk(components: list[dict[str, Any]]):  # type: ignore[no-untyped-def]
     for component in components:
         yield component
         yield from _walk(component.get("components", []))
+        # Collapsible items and menu groups don't count themselves; gallery items have no children.
+        for group in [*component.get("items", []), *component.get("groups", [])]:
+            yield from _walk(group.get("components", []))
         if isinstance(component.get("accessory"), dict):
-            yield component["accessory"]
+            yield from _walk([component["accessory"]])
 
 
 def count_components(components: list[dict[str, Any]]) -> int:

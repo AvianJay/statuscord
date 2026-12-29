@@ -158,13 +158,25 @@ export interface ComponentLayout {
 	profile_links: boolean;
 	links: { label: string; url: string; emoji: string | null }[];
 	connection_icons_only: boolean;
+	overflow_menu: boolean;
+}
+
+export interface EmbedLink {
+	label?: string;
+	url: string;
+	emoji?: { name: string; id?: string; animated?: boolean };
+}
+
+export interface EmbedMenu {
+	type: 25;
+	groups: { components: EmbedLink[] }[];
 }
 
 export type EmbedBlock =
 	| { type: 12; items: { media: { url: string } }[] }
 	| { type: 9; components: { content: string }[]; accessory: { media: { url: string } } }
 	| { type: 10; content: string }
-	| { type: 1; components: { label?: string; url: string; emoji?: { name: string; id?: string; animated?: boolean } }[] };
+	| { type: 1; components: (({ type: 2 } & EmbedLink) | EmbedMenu)[] };
 
 export interface ComponentPreview {
 	layout: ComponentLayout;

@@ -1,9 +1,11 @@
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 
 from core_helpers import USER_ID, call, gateway_presence, seed_user
 from statuscord.discord.components import (
+    COLLAPSIBLE,
     CONTAINER,
     IS_COMPONENTS_V2,
     MAX_COMPONENTS,
@@ -122,7 +124,7 @@ def test_component_embed_is_valid_and_small(client: TestClient, runtime: Runtime
         c for c in components(payload["component"]) if c.get("url") == f"https://discord.com/users/{USER_ID}"
     )
     assert "label" not in discord
-    assert discord["emoji"] == {"id": "1582700814500102294", "name": "brand_discord", "animated": False}
+    assert discord["emoji"] == {"id": "1582700814500102294", "name": "brand_discord"}
     assert "<:mobile_idle:333333333333333333>" in text  # mobile keeps its own (idle) state
     # the action row lives inside the single container
     assert (
@@ -214,3 +216,144 @@ def test_sync_commands_dry_run_and_apply(tmp_path) -> None:  # type: ignore[no-u
     assert len(requests) == 1 and requests[0].method == "PUT"
     assert requests[0].url.path == "/api/v10/applications/123456789012345678/commands"
     assert {c["name"] for c in json.loads(requests[0].content)} == {"presence", "statuscord"}
+
+
+# --------------------------------------------------------------------------- collapsibles (bot messages only)
+
+
+def _with(snap, **profile):  # type: ignore[no-untyped-def]
+    return snap.model_copy(update={"profile": snap.profile.model_copy(update=profile)})
+
+
+def _collapsibles(blocks):  # type: ignore[no-untyped-def]
+    return [block for block in blocks if block["type"] == COLLAPSIBLE]
+
+
+def test_message_collapses_every_activity_after_the_first(client: TestClient, runtime: Runtime) -> None:
+    snap = _snapshot(client, runtime)
+    blocks = build_presence_components(snap, profile_url="https://x.test/u")[0]["components"]
+    assert any("**Listening to Spotify**" in str(block) for block in blocks if block["type"] == 9)
+    (fold,) = _collapsibles(blocks)
+    (item,) = fold["items"]
+    assert item["label"] == "Playing Visual Studio Code"
+    assert item["description"] == "Editing presence.py"
+    assert "expanded" not in item  # closed until the reader opens it
+    (section,) = item["components"]
+    content = section["components"][0]["content"]
+    assert content.startswith("Editing presence.py\n") and "Visual Studio Code" not in content
+    assert section["accessory"]["type"] == 11
+
+    # The same profile's link preview keeps both activities open.
+    payload = build_component_embed(snap, profile_url="https://x.test/u")
+    assert payload is not None and not _collapsibles(payload["component"]["components"])
+    assert "**Playing Visual Studio Code**" in json.dumps(payload)
+
+
+def test_message_with_one_activity_and_short_bio_has_nothing_to_collapse(
+    client: TestClient, runtime: Runtime
+) -> None:
+    raw = gateway_presence()
+    raw["activities"] = raw["activities"][:2]
+    call(client, seed_user, runtime, USER_ID, presence=raw)
+    snap = _with(call(client, runtime.snapshots.public_snapshot, USER_ID), bio="one\ntwo\nthree\nfour\nfive")
+    blocks = build_presence_components(snap, profile_url="https://x.test/u")[0]["components"]
+    assert not _collapsibles(blocks) and any(b.get("content", "").startswith("one\ntwo") for b in blocks)
+
+
+def test_long_bio_is_collapsed_without_giving_its_text_away(client: TestClient, runtime: Runtime) -> None:
+    for bio in ("||secret||\n" * 6, "雪" * 190):
+        snap = _with(_snapshot(client, runtime), bio=bio)
+        blocks = build_presence_components(snap, profile_url="https://x.test/u")[0]["components"]
+        item = _collapsibles(blocks)[0]["items"][0]
+        assert set(item) == {"label", "components"} and item["label"] == "About me"
+        assert item["components"][0]["content"].strip() == bio.strip()
+        payload = build_component_embed(snap, profile_url="https://x.test/u")
+        assert payload is not None and not _collapsibles(payload["component"]["components"])
+
+
+def test_collapsible_texts_are_plain_and_never_empty(client: TestClient, runtime: Runtime) -> None:
+    raw = gateway_presence()
+    raw["activities"] = [
+        raw["activities"][1],
+        {"type": 0, "name": "*Star* [Fox]", "details": "a*b\n" * 60},
+        {"type": 0, "name": "N" * 128},  # a detected game: a name and nothing else
+    ]
+    call(client, seed_user, runtime, USER_ID, presence=raw)
+    snap = call(client, runtime.snapshots.public_snapshot, USER_ID)
+    components = build_presence_components(snap, profile_url="https://x.test/u")
+    fancy, bare = _collapsibles(components[0]["components"])[0]["items"]
+    assert fancy["label"] == "Playing *Star* [Fox]"  # labels don't render markdown, so nothing is escaped
+    assert fancy["description"].startswith("a*b a*b") and len(fancy["description"]) == 100
+    assert "a\\*b" in fancy["components"][0]["content"]
+    assert len(bare["label"]) == 100 and "description" not in bare
+    assert bare["components"][0]["content"].startswith("**Playing NNN")
+    assert validate_component_embed({"component": components[0]}) == []
+
+
+def test_component_count_follows_discords_rules() -> None:
+    text = {"type": 10, "content": "x"}
+    fold = {"type": COLLAPSIBLE, "items": [{"label": "a", "components": [text, text]}] * 2}
+    menu = {"type": 25, "groups": [{"components": [MENU_ITEM] * 2}, {"components": [MENU_ITEM]}]}
+    assert count_components([fold]) == 1 + 4  # items don't count, what they hold does
+    assert count_components([{"type": 1, "components": [menu]}]) == 2 + 3  # every menu item counts
+    assert count_components([{"type": 9, "components": [text], "accessory": menu}]) == 2 + 4
+    assert text_length([fold]) == 4
+    full = {"type": 1, "components": [{**menu, "groups": [{"components": [MENU_ITEM] * 8}]}]}
+    root = {"type": CONTAINER, "components": [full] * 3 + [text] * 9}
+    assert count_components([root]) == 40 and validate_component_embed({"component": root}) == []
+    root["components"].append(text)
+    assert "41 components (max 40)" in validate_component_embed({"component": root})
+
+
+MENU_ITEM = {"type": 26, "style": 3, "label": "x", "url": "https://example.org"}
+TEXT = {"type": 10, "content": "x"}
+FOLD_ITEM = {"label": "x", "components": [TEXT]}
+
+
+@pytest.mark.parametrize(
+    ("block", "problem"),
+    [
+        ({"type": 24, "items": [FOLD_ITEM] * 10}, None),
+        ({"type": 24, "items": [{**FOLD_ITEM, "description": "y", "expanded": True}]}, None),
+        ({"type": 1, "components": [{"type": 25, "groups": [{"components": [MENU_ITEM] * 8}]}]}, None),
+        ({"type": 1, "components": [{"type": 25, "groups": [{"components": [MENU_ITEM]}] * 8}]}, None),
+        ({"type": 24, "items": []}, "1-10 items"),
+        ({"type": 24, "items": [FOLD_ITEM] * 11}, "1-10 items"),
+        ({"type": 24, "items": [{"label": "x", "components": []}]}, "invalid item"),
+        ({"type": 24, "items": [{"components": [TEXT]}]}, "invalid label"),
+        ({"type": 24, "items": [{**FOLD_ITEM, "label": "x" * 101}]}, "invalid label"),
+        ({"type": 24, "items": [{**FOLD_ITEM, "description": ""}]}, "invalid description"),
+        ({"type": 24, "items": [{**FOLD_ITEM, "expanded": 1}]}, "invalid expanded"),
+        ({"type": 24, "items": [{**FOLD_ITEM, "title": "x"}]}, "invalid item"),
+        (
+            {"type": 24, "items": [{**FOLD_ITEM, "components": [{"type": 24, "items": [FOLD_ITEM]}]}]},
+            "type 24",
+        ),
+        ({"type": 25, "groups": [{"components": [MENU_ITEM]}]}, "type 25"),  # needs a row or a section
+        ({"type": 1, "components": [MENU_ITEM]}, "type 26"),
+        ({"type": 1, "components": [{"type": 25, "groups": []}]}, "1-8 items"),
+        (
+            {"type": 1, "components": [{"type": 25, "groups": [{"components": [MENU_ITEM] * 5}] * 2}]},
+            "menus hold",
+        ),
+        ({"type": 1, "components": [{"type": 25, "groups": [{"components": [TEXT]}]}]}, "type 10"),
+        ({"type": 1, "components": [{"type": 25, "groups": [{"components": [MENU_ITEM]}]}] * 6}, "1-5"),
+        *(
+            (
+                {"type": 1, "components": [{"type": 25, "groups": [{"components": [{**MENU_ITEM, **bad}]}]}]},
+                why,
+            )
+            for bad, why in (
+                ({"style": 1}, "only link menu items"),
+                ({"custom_id": "x"}, "disallowed keys"),
+                ({"label": ""}, "invalid label"),
+                ({"description": "x" * 101}, "invalid description"),
+                ({"url": "http://example.org"}, "invalid button URL"),
+                ({"emoji": {"name": "nope"}}, "unsupported button emoji"),
+            )
+        ),
+    ],
+)
+def test_validator_knows_collapsibles_and_overflow_menus(block, problem) -> None:  # type: ignore[no-untyped-def]
+    errors = validate_component_embed({"component": {"type": CONTAINER, "components": [block]}})
+    assert (not errors) if problem is None else any(problem in error for error in errors), errors

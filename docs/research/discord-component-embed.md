@@ -1,6 +1,7 @@
 # Discord "Component Embeds" (Components V2 link previews for websites): research report
 
 - **Prepared:** 2026-12-16, for Statuscord.
+- **Updated:** 2026-12-29 with Collapsibles and Overflow Menus (§1, §2.1, §3, §6), from the Component Embeds page at [`57079a0e`][ce-src-1223] (2026-12-23). The rest was not rechecked.
 - **Docs version read:** `discord/discord-api-docs` `main` at [`b8ab462b`][repo-head] (2026-12-15). The Component Embeds page was last changed in [`2d337dbb`][ce-src] (2026-10-06). The Link Previews overview was last changed in [`288cc894`][lp-src] (2026-11-23).
 - **Evidence labels used below:**
   - **[Official]**: Discord developer docs, developer changelog, or Discord Support Center.
@@ -28,7 +29,7 @@ The mechanism closely matches the owner's description. Corrections and specifics
 |---|---|
 | Discovered via HTML metadata | Yes. Either an inline `<script id="discord:component-embed" type="application/json">` in `<head>`, or `<link rel="discord:component-embed" type="application/json" href="…">` pointing at a JSON file on the same site. `type` may also be `application/vnd.discord.component-embed+json`. ([CE]) |
 | JSON endpoint | Optional. Inline JSON in the page works too. A linked JSON URL must be absolute and on the page's host, a subdomain of it, or its parent domain. The JSON may be served with any `Content-Type`, or none. ([CE]) |
-| Renders Container, Section, TextDisplay, Thumbnail, link Button | Yes. Allowed types are 1 Action Row, 2 Button (link style `5` only), 9 Section, 10 Text Display, 11 Thumbnail, 12 Media Gallery, 14 Separator and 17 Container. Exactly one top-level Container is allowed, and Containers cannot be nested. ([CE]) |
+| Renders Container, Section, TextDisplay, Thumbnail, link Button | Yes. Allowed types are 1 Action Row, 2 Button (link style `5` only), 9 Section, 10 Text Display, 11 Thumbnail, 12 Media Gallery, 14 Separator and 17 Container, plus since 2026-12-23 24 Collapsible, 25 Overflow Menu and 26 Menu Action Item (link style `3` only). Exactly one top-level Container is allowed, and Containers cannot be nested. ([CE]) |
 | Custom emoji | Partly documented. The button `emoji` key is allowed, and Text Display "uses Discord markdown", whose syntax includes `<:name:id>`. **Whether guild emoji or application emoji render inside component embeds is not documented.** Community production use shows `<:name:id>` rendering, including app-uploaded emoji. ([CE], [REF], [Community: FxEmbed][fx-src], [Community: discord-component-embed][dce-readme]) |
 | Name: "Component Embed" | Correct: "Component Embeds". In the message API the resulting embed has `type: "components"` ([MSG]). The names `application/json+discord`, `discord:components` and "website embeds" do **not** exist in the docs (§4). |
 
@@ -44,6 +45,9 @@ The mechanism closely matches the owner's description. Corrections and specifics
 | Image formats | `.png .gif .jpg .jpeg .webp .avif` (no SVG) | [CE] |
 | Video formats (gallery only) | `.mp4 .webm .mov`; preview frame with play controls, no autoplay | [CE] |
 | Button | `style: 5` only. Allowed keys: `id, type, url, style, label, emoji, disabled`. Any other key invalidates the payload. | [CE] |
+| Overflow Menu | **1–8** groups, **≤ 8** items in the whole menu | [CREF] |
+| Menu Action Item | `style: 3` only, `label` required. Allowed keys: `id, type, url, style, label, description, emoji, disabled`. Any other key invalidates the payload. | [CE], [CREF] |
+| Collapsible | **1–10** items; plain-text `label` and optional `description`, 1–100 chars each | [CREF] |
 | Crawler UA | page: `Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)`; linked JSON: `Discordbot/2.0` | [CE] |
 | Preview cache | ~30 min; bust with a new query string (e.g. `?v=2`) | [LP] |
 | Debugger | https://discord.com/developers/embeds | [LP], [CE] |
@@ -101,12 +105,18 @@ The mechanism closely matches the owner's description. Corrections and specifics
 | 12 | Media Gallery | Items capped at 10 across the entire embed, not per component. Thumbnails don't count. |
 | 14 | Separator | |
 | 17 | Container | Must be the only top-level component; cannot contain another Container |
+| 24 | Collapsible | Since 2026-12-23 |
+| 25 | Overflow Menu | Since 2026-12-23 |
+| 26 | Menu Action Item | Since 2026-12-23. Link style (`style: 3`) only. May contain only `id`, `type`, `url`, `style`, `label`, `description`, `emoji`, `disabled`. "Any other key invalidates the entire payload." |
 
 - "A component embed can contain up to 40 components, including the parent Container component." ([CE])
 - Warning: "Some component validation failures can result in no embed being shown. Use the Embed Debugger to diagnose issues with your embed." ([CE])
 - **Per-component limits inherited from the Components reference** ([CREF]). The Component Embeds page links to these structures but does not restate them; treating them as applicable is an inference.
   - Section: 1–3 Text Display children plus one `accessory` (Button or Thumbnail).
-  - Action Row: up to 5 buttons.
+  - Action Row: up to 5 buttons and Overflow Menus combined.
+  - Overflow Menu: only in an Action Row or as a Section `accessory`. Groups have an optional `label` (1–80 chars). The menu and each item count toward the 40 components.
+  - Menu Action Item: `label` 1–80 chars, `description` 1–100, `url` max 512.
+  - Collapsible: top level or inside a Container, never nested. Items hold Action Rows, Sections, Text Displays, Media Galleries, Files or Separators, and start closed unless `expanded` is `true`. The Collapsible and the nested components count toward the 40; the items don't.
   - Button: `label` max 80 chars; link `url` max 512 chars.
   - Container: `accent_color` RGB `0x000000`–`0xFFFFFF`; `spoiler`.
   - Thumbnail and gallery item `description` (alt text): max 1,024 chars; `spoiler`.
@@ -371,6 +381,7 @@ All from [LP] unless noted.
    - Sites could inject `content_scan_metadata` (fixed 2026-10-03, [i8633-c]).
    - Component-embed media hosted on `cdn.discordapp.com` (e.g. a custom-emoji image used as a Thumbnail) returned 404 (fixed 2026-10-22, [i8681-c]).
    - An animated WebP `og:image` animated only when the URL ended in `.webp` (fixed 2026-12-03 for desktop/web; "mobile will take some time", [i8756-c]).
+   - Overflow Menus in link previews didn't open on mobile. Fixed in iOS 359.1 and Android 359.24 ([staff, 2026-12-23][i8800-c]); menus in bot messages were never affected ([i8800]). Older apps still show a button that does nothing, so Statuscord's menu is opt-in.
 5. **Open issues to watch.**
    - The Embed Debugger mis-renders `#` headings, omits alt text, and is reported to serve a cached snapshot ([i8693], open). Staff separately stated "The embed debugger bypasses the cache" ([pr8606-dbg]). These conflict.
    - Intermittent missing images in webhook embeds and components ([i8555], open). Staff: Discord "deliberately cache[s] failures (for a shorter amount of time…)" ([i8555-c1]), and recommends not delaying responses to the media proxy ([i8555-c2]).
@@ -381,7 +392,8 @@ All from [LP] unless noted.
    - Link-button URL schemes `http`, `https`, `discord` (validator rule in [dce-readme]).
    - Each escaped `<` costs 6 bytes. Escaping only `</` and `<!--` saves bytes ([dce-changelog]).
    - The debugger accepts `?url=` (URL in [i8693]) and calls an internal `/unfurler` endpoint ([i8736-c]). Undocumented; don't depend on it.
-7. **WAF and bot interstitials break unfurls.** [Staff]: a site returning a verification page ("One moment, please…") to the unfurler gets no embed; "allowlist Discordbot user agent or disable bot verification" ([i8736-c]).
+7. **Collapsibles and Overflow Menus** reached messages on 2026-12-17 and component embeds on 2026-12-23 ([CL], [pr8799]). Neither the changelog nor the reference describes what clients without support show.
+8. **WAF and bot interstitials break unfurls.** [Staff]: a site returning a verification page ("One moment, please…") to the unfurler gets no embed; "allowlist Discordbot user agent or disable bot verification" ([i8736-c]).
 
 ---
 
@@ -569,6 +581,7 @@ For interactions:
 9. Webhook CV2 plus file uploads: the [WH] footnote says `files[n]` with `IS_COMPONENTS_V2` → 400. That conflicts with File components needing `attachment://` uploads. Test before using File via webhooks.
 10. Application emoji **name max length** and **rate limits** are not in Discord's developer docs ([EMO]). Discord's GitHub issues also have an open report of intermittent "invalid emoji" errors for app emoji in components ([#7128](https://github.com/discord/discord-api-docs/issues/7128)).
 11. Are there per-domain abuse protections (blocked domains, throttling) for component embeds? This was asked in [pr8606] and not answered.
+12. Do application emoji render in Menu Action Items, as they do on link buttons? (Undocumented; not tested yet.)
 
 ---
 
@@ -615,6 +628,7 @@ Official docs source (GitHub, pinned):
 
 [repo-head]: https://github.com/discord/discord-api-docs/tree/b8ab462b1d445a80e7a6235f0ad1a783dc276d25/developers
 [ce-src]: https://github.com/discord/discord-api-docs/blob/2d337dbb169a33be2a8990eec045e35997226037/developers/link-previews/component-embeds.mdx?plain=1
+[ce-src-1223]: https://github.com/discord/discord-api-docs/blob/57079a0eac6428a7374f630f2b588c744b38e90f/developers/link-previews/component-embeds.mdx?plain=1
 [lp-src]: https://github.com/discord/discord-api-docs/blob/288cc894e2488b0af25242bfd92fe6fa9c2e855d/developers/link-previews/overview.mdx?plain=1
 [CL-src]: https://github.com/discord/discord-api-docs/blob/b8ab462b1d445a80e7a6235f0ad1a783dc276d25/developers/change-log.mdx?plain=1#L325-L342
 
@@ -656,6 +670,9 @@ GitHub: discord-api-docs PR, issues and discussions:
 [i8693]: https://github.com/discord/discord-api-docs/issues/8693
 [i8736-c]: https://github.com/discord/discord-api-docs/issues/8736#issuecomment-7109127350
 [i8756-c]: https://github.com/discord/discord-api-docs/issues/8756#issuecomment-7388290782
+[pr8799]: https://github.com/discord/discord-api-docs/pull/8799
+[i8800]: https://github.com/discord/discord-api-docs/issues/8800
+[i8800-c]: https://github.com/discord/discord-api-docs/issues/8800#issuecomment-7973408703
 [i8555]: https://github.com/discord/discord-api-docs/issues/8555
 [i8555-c1]: https://github.com/discord/discord-api-docs/issues/8555#issuecomment-5358320260
 [i8555-c2]: https://github.com/discord/discord-api-docs/issues/8555#issuecomment-5589313944

@@ -119,14 +119,25 @@ The default Container uses the profile accent, banner gallery, identity Section 
 separate device and badge emoji rows, multiline bio, custom status, up to three activities including
 Spotify, an icon-only Discord profile link, optional custom buttons and connected accounts. The default
 badge limit is six registered icons; missing artwork doesn't consume a slot. Bio and custom Markdown
-preserve spoilers and HTTPS links while neutralizing mentions and untrusted tags. `/presence` uses
-the same visible modules and order, without the link crawler's byte cap. Nameplates remain profile
-metadata and are not used as card headers.
+preserve spoilers and HTTPS links while neutralizing mentions and untrusted tags. Nameplates remain
+profile metadata and are not used as card headers.
+
+The owner can turn on an [Overflow Menu](api.md#profile-import-and-link-layout) for connected accounts and
+links that don't fit in the link row. With its emoji, a menu item is as large as a labelled button (about
+150 bytes). When space is tight, accounts switch to "GitHub: name" without the emoji (about 100 bytes), which
+is smaller than an icon-only button (about 130), so more of them fit.
+
+`/presence` uses the same visible modules, order and menu setting, without the link crawler's byte cap.
+Because nothing limits its height, a bio longer than about five lines and every activity after the first
+start collapsed there. An activity's Collapsible item shows its name and first detail; a bio's shows only
+"About me", since the plain-text label could give away a spoiler. Link previews never collapse anything: it
+costs about 80–100 bytes and could push out another module.
 
 [Discord's Component Embed specification](https://docs.discord.com/developers/link-previews/component-embeds)
 sets a **3,000-byte** cap (including escaping), **40 components** including the root and accessories,
 and **10 gallery items** excluding thumbnails. Statuscord measures the actual inlined UTF-8 JSON and
-also checks nesting, media shape, HTTPS URLs, link-only style 5 buttons and row sizes. The 4,000-character
+also checks nesting, media shape, HTTPS URLs, link-only buttons (style 5) and menu items (style 3), and row,
+menu and Collapsible sizes. The 4,000-character
 aggregate Text Display limit is a conservative guard from the
 [general component reference](https://docs.discord.com/developers/components/reference), not an additional
 published crawler byte allowance. Only Unicode emoji are accepted in custom buttons.

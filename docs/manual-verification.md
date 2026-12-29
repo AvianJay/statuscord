@@ -73,5 +73,16 @@ against real Discord services and must be verified with a real application befor
       existing `brand_*` emojis (including `brand_discord`) and a following `sync --brands` dry run plans no uploads.
 - [ ] `/presence` for the same user shows the same buttons and multiline bio inside the container.
 - [ ] Check the white/black backing tiles in Discord's light, dark and midnight themes at inline (22 px) size.
+- [ ] Buttons with a static application emoji still show it now that the default `"animated": false` is omitted.
 - [ ] Owner review of brand rules flagged in docs/assets-and-licensing.md (Instagram, YouTube); Xbox, Skype and
       Amazon Music stay unavailable unless permission is obtained.
+
+## Overflow menu and collapsibles (added 2026-12-29)
+
+- [ ] Turn on **Tuck accounts into a menu** and share a profile with several connected accounts, using a fresh
+      `?v=` query. The `•••` button opens on desktop, web, iOS ≥ 359.1 and Android ≥ 359.24, and every item
+      opens its link. The [Embed Debugger](https://discord.com/developers/embeds) reports no errors.
+- [ ] `brand_*` application emoji show inside the menu, not only on buttons (undocumented by Discord).
+- [ ] `/presence` with two or more activities: the first is open, the others expand to their text and artwork.
+- [ ] `/presence` with a long bio that contains a spoiler: **About me** starts closed and the spoiler stays
+      hidden after opening it.
