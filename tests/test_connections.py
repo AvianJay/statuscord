@@ -365,7 +365,7 @@ def test_full_menu_follows_module_order_and_reports_what_it_dropped(
 
     links_first = ["identity", "links", "connections"]
     accounts_first = ["identity", "connections", "links"]
-    assert build(accounts=_accounts(10), modules=links_first) == (1, [8], ["connections"])
+    assert build(links=3, accounts=_accounts(10), modules=links_first) == (4, [8], ["connections"])
     assert build(links=8, accounts=_accounts(8), modules=links_first) == (4, [5, 3], ["connections"])
     assert build(links=8, accounts=_accounts(8), modules=accounts_first) == (4, [8], ["links"])
     assert build(links=8, accounts=_accounts(3), modules=links_first) == (4, [5, 3], [])
@@ -393,6 +393,71 @@ def test_menu_items_drop_the_emoji_before_accounts_are_dropped(client: TestClien
     assert smaller["reduced"] == ["connections"] and smaller["bytes"] < budget["bytes"] - 6 * 40
     labels, _, _ = build(smaller["bytes"] - 1)
     assert len(labels) == 5
+
+
+@pytest.mark.parametrize(
+    ("links", "accounts", "kept"),
+    [(0, 9, 1), (0, 10, 2), (1, 10, 2), (2, 10, 1), (3, 10, 0)],  # the row has room for 4 buttons
+)
+def test_accounts_beyond_a_full_menu_stay_buttons(  # type: ignore[no-untyped-def]
+    client: TestClient, runtime: Runtime, links, accounts, kept
+) -> None:
+    names = [f"user{i}" for i in range(accounts)]
+    for blocks in _both(_menu_snapshot(client, runtime, links=links, accounts=_accounts(accounts))):
+        shown, groups = _only_row(blocks)
+        assert shown == [None, *(f"Site {i}" for i in range(links)), *names[:kept]]
+        assert groups == [names[kept : kept + 8]]
+
+
+def test_account_buttons_beside_the_menu_follow_the_icon_only_setting(
+    client: TestClient, runtime: Runtime
+) -> None:
+    def forms(blocks):  # type: ignore[no-untyped-def]
+        """Which keys the account buttons and the menu items carry."""
+        *buttons, menu = next(b for b in blocks if b["type"] == ACTION_ROW)["components"]
+        items = [item for group in menu["groups"] for item in group["components"]]
+        assert (len(buttons), len(items)) == (3, 8)  # Discord and two accounts, then the menu
+        return [{*b} & {"label", "emoji"} for b in buttons[1:]], [{*i} & {"label", "emoji"} for i in items]
+
+    both, icon, label = {"label", "emoji"}, {"emoji"}, {"label"}
+    accounts = _accounts(10)
+    for blocks in _both(_menu_snapshot(client, runtime, accounts=accounts)):
+        assert forms(blocks) == ([both] * 2, [both] * 8)
+    snap = _menu_snapshot(client, runtime, accounts=accounts, connection_icons_only=True)
+    for blocks in _both(snap):
+        assert forms(blocks) == ([icon] * 2, [both] * 8)
+
+    # Tight budget: buttons become icons and menu items become text, but every account stays.
+    for icons_only in (False, True):
+        snap = _menu_snapshot(client, runtime, accounts=accounts, connection_icons_only=icons_only)
+        budget: dict[str, int] = {}
+        build_component_embed(snap, profile_url=URL, emojis=Emojis(), diagnostics=budget)
+        tight = build_component_embed(snap, profile_url=URL, emojis=Emojis(), max_bytes=budget["bytes"] - 1)
+        assert tight is not None and validate_component_embed(tight) == []
+        assert forms(tight["component"]["components"]) == ([icon] * 2, [label] * 8)
+
+    # A single account stays a button, in the chosen style.
+    for blocks in _both(_menu_snapshot(client, runtime, accounts=accounts[:1], connection_icons_only=True)):
+        assert _only_row(blocks) == ([None, None], [])
+
+
+def test_a_lone_account_button_shrinks_twice_before_it_is_dropped(
+    client: TestClient, runtime: Runtime
+) -> None:
+    snap = _menu_snapshot(
+        client, runtime, accounts=_accounts(1), modules=["identity", "links", "connections"]
+    )
+    limit, seen = 3000, []
+    for _ in range(4):
+        budget: dict[str, int] = {}
+        payload = build_component_embed(
+            snap, profile_url=URL, emojis=Emojis(), max_bytes=limit, diagnostics=budget
+        )
+        assert payload is not None
+        buttons = payload["component"]["components"][-1]["components"]
+        seen.append([(b.get("label"), "emoji" in b) for b in buttons[1:]])  # after the Discord button
+        limit = budget["bytes"] - 1
+    assert seen == [[("user0", True)], [(None, True)], [("GitHub: user0", False)], []]
 
 
 def test_menu_position_and_disabled_modules(client: TestClient, runtime: Runtime) -> None:

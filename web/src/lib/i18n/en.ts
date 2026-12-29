@@ -153,7 +153,7 @@ export const en = {
 		profileLinks: 'Include visible profile links',
 		connectionIconsOnly: 'Show connected accounts as icon-only buttons',
 		overflowMenu: 'Tuck accounts into a menu',
-		overflowMenuHelp: 'Connected accounts move behind a ••• button at the end of the link buttons, along with any links that don’t fit. Holds up to 8. On phones, opening it in a link preview takes Discord for iOS 359.1 / Android 359.24 or newer.',
+		overflowMenuHelp: 'Connected accounts move behind a ••• button at the end of the link buttons, along with any links that don’t fit. It holds up to 8; more accounts than that stay as buttons while there’s room. On phones, opening it in a link preview takes Discord for iOS 359.1 / Android 359.24 or newer.',
 		menu: 'More links',
 		emoji: 'Emoji',
 		text: 'Custom Markdown',

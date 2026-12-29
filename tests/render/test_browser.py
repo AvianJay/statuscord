@@ -288,7 +288,7 @@ def test_overflow_menu_in_link_preview(page, render_client, monkeypatch):
 
     tuck.check()
     more.wait_for()
-    assert not direct.count() and icons_only.is_disabled()  # menu items always need a label
+    assert not direct.count() and icons_only.is_enabled()  # it still styles accounts beyond the menu
     assert more.get_attribute("aria-expanded") == "false" and not preview.locator(".menu").count()
     more.click()
     assert more.get_attribute("aria-expanded") == "true"
