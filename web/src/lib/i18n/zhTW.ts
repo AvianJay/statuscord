@@ -153,7 +153,7 @@ export const zhTW: Messages = {
 		profileLinks: '加入個人資料中可見的連結',
 		connectionIconsOnly: '已連結帳號的按鈕只顯示圖示',
 		overflowMenu: '把已連結帳號收進選單',
-		overflowMenuHelp: '已連結帳號會收進連結按鈕最後面的「•••」，放不下的連結也會一起進去，最多 8 項。手機版 Discord 要更新到 iOS 359.1／Android 359.24 以上，才點得開連結預覽裡的選單。',
+		overflowMenuHelp: '已連結帳號會收進連結按鈕最後面的「•••」，放不下的連結也會一起進去。最多 8 項，再多的帳號有空位就留在按鈕那排。手機版 Discord 要更新到 iOS 359.1／Android 359.24 以上，才點得開連結預覽裡的選單。',
 		menu: '更多連結',
 		emoji: '表情符號',
 		text: '自訂 Markdown',

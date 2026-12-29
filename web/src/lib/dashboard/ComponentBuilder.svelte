@@ -145,7 +145,7 @@
 					<button type="button" class="btn" disabled={draft.links.length >= 4} onclick={() => draft.links.push({label: '', url: '', emoji: null})}>{t.profile.addLink}</button>
 					<h3>{i.modules.connections}</h3>
 					<Switch label={i.overflowMenu} description={i.overflowMenuHelp} bind:checked={draft.overflow_menu} />
-					<Switch label={i.connectionIconsOnly} disabled={draft.overflow_menu} bind:checked={draft.connection_icons_only} />
+					<Switch label={i.connectionIconsOnly} bind:checked={draft.connection_icons_only} />
 				</div>
 			{/key}
 		</div>

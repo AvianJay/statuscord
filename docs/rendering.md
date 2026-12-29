@@ -124,8 +124,8 @@ profile metadata and are not used as card headers.
 
 The owner can turn on an [Overflow Menu](api.md#profile-import-and-link-layout) for connected accounts and
 links that don't fit in the link row. With its emoji, a menu item is as large as a labelled button (about
-150 bytes). When space is tight, accounts switch to "GitHub: name" without the emoji (about 100 bytes), which
-is smaller than an icon-only button (about 130), so more of them fit.
+150 bytes). When space is tight, the menu switches to "GitHub: name" without the emoji (about 100 bytes), which
+is smaller than an icon-only button (about 130), so more accounts fit.
 
 `/presence` uses the same visible modules, order and menu setting, without the link crawler's byte cap.
 Because nothing limits its height, a bio longer than about five lines and every activity after the first

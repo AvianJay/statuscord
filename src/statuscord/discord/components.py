@@ -23,7 +23,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Protocol
@@ -31,7 +30,7 @@ from urllib.parse import urlsplit
 
 from ..assets.brands import DISCORD_EMOJI_NAME
 from ..assets.emoji import badge_emoji_name, guild_tag_emoji_name, platform_emoji_name
-from ..models.customization import safe_link, unicode_emoji
+from ..models.customization import EmbedLayout, safe_link, unicode_emoji
 from ..models.presence import PLATFORM_ORDER, Activity, ActivityType, Presence, Status
 from ..models.profile import Badge
 from ..models.snapshot import UserSnapshot
@@ -382,21 +381,30 @@ def _button_rows(buttons: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
-def _menu_row(links: list[dict[str, Any]], accounts: list[dict[str, Any]]) -> dict[str, Any]:
-    """One row of link buttons, ending in a menu with every account and the links that don't fit.
+def _menu_items(buttons: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Labelled link buttons as menu items, which take the same keys."""
+    return [{**button, "type": MENU_ITEM, "style": MENU_ITEM_LINK} for button in buttons]
 
-    Menu items take the same keys as labelled link buttons. The Discord button has no label, but as
-    the first link it is always a button.
+
+def _menu(*groups: list[dict[str, Any]]) -> dict[str, Any]:
+    return {"type": OVERFLOW_MENU, "groups": [{"components": items} for items in groups if items]}
+
+
+def _menu_row(
+    links: list[dict[str, Any]], buttons: list[dict[str, Any]], items: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """One row of link buttons, ending in a menu with the accounts and the links that don't fit.
+
+    ``buttons`` and ``items`` are the same accounts in both forms. Accounts that a full menu can't take
+    stay buttons while the row has room. The Discord button has no label, but as the first link it never
+    goes into the menu.
     """
-    if len(accounts) < 2 and len(links) + len(accounts) <= MAX_ROW:  # a one-item menu only adds a click
-        return {"type": ACTION_ROW, "components": [*links, *accounts]}
-    groups = [
-        {"components": [{**button, "type": MENU_ITEM, "style": MENU_ITEM_LINK} for button in group]}
-        for group in (links[MAX_ROW - 1 :], accounts)
-        if group
-    ]
-    menu = {"type": OVERFLOW_MENU, "groups": groups}
-    return {"type": ACTION_ROW, "components": [*links[: MAX_ROW - 1], menu]}
+    if len(buttons) < 2 and len(links) + len(buttons) <= MAX_ROW:  # a one-item menu only adds a click
+        return {"type": ACTION_ROW, "components": [*links, *buttons]}
+    shown, rest = links[: MAX_ROW - 1], links[MAX_ROW - 1 :]
+    direct = min(max(0, len(items) - MAX_MENU_ITEMS), MAX_ROW - 1 - len(shown))
+    menu = _menu(_menu_items(rest), items[direct:])
+    return {"type": ACTION_ROW, "components": [*shown, *buttons[:direct], menu]}
 
 
 def build_presence_components(
@@ -570,23 +578,29 @@ def _embed_modules(
         if link.emoji:
             button["emoji"] = {"name": link.emoji}
         buttons.append(button)
-    # With the overflow menu, _arrange() folds these rows and the account rows into a single row.
+    # With the overflow menu, _arrange() folds these rows and the accounts into a single row.
     result["links"] = [_button_rows(buttons[:n]) for n in range(len(buttons), 0, -1)]
 
     # Preferred style first, then a smaller one, then fewer accounts, then the text line.
-    menu = layout.overflow_menu
-    preferred = replace(opts, connection_labels=menu or not layout.connection_icons_only)
-    line, labeled = _connection_parts(p.connected_accounts, emojis, preferred)
-    if menu:
-        # Menu items need a label, so the smaller style drops the emoji and names the service instead.
-        _, named = _connection_parts(p.connected_accounts, emojis, replace(opts, app_emoji=False))
-        rows = [style[:n] for n in range(len(labeled), 0, -1) for style in (labeled, named)]
-    else:
-        _, icons = _connection_parts(p.connected_accounts, emojis, replace(opts, connection_labels=False))
-        rows = [labeled] if labeled != icons else []
-        rows += [icons[:n] for n in range(len(icons), 0, -1)]
+    def accounts(style: BuildOptions) -> tuple[str | None, list[dict[str, Any]]]:
+        return _connection_parts(p.connected_accounts, emojis, style)
+
+    line, preferred = accounts(replace(opts, connection_labels=not layout.connection_icons_only))
+    _, icon_only = accounts(replace(opts, connection_labels=False))
     head = [_text(line)] if line else []
-    options = [[*head, *_button_rows(row)] for row in rows]
+    if layout.overflow_menu:
+        # Every account in both forms; _arrange() picks one. Buttons shrink by dropping the label. Menu items
+        # need one, so they drop the emoji and name the service, which buttons only do as a last resort.
+        _, labeled = accounts(replace(opts, connection_labels=True))
+        _, named = accounts(replace(opts, app_emoji=False))
+        options = [
+            [*head, *_button_rows(in_row[:n]), _menu(_menu_items(in_menu[:n]))]
+            for n in range(len(named), 0, -1)
+            for in_row, in_menu in ((preferred, labeled), (icon_only, named), (named, named))
+        ]
+    else:
+        options = [[*head, *_button_rows(preferred)]] if preferred != icon_only else []
+        options += [[*head, *_button_rows(icon_only[:n])] for n in range(len(icon_only), 0, -1)]
     if head:
         options.append(head)
     if options:
@@ -617,23 +631,23 @@ def build_component_embed(
     )
 
 
-def _arrange(
-    order: Sequence[str], admitted: dict[str, list[dict[str, Any]]], *, menu: bool
-) -> list[dict[str, Any]]:
-    """Admitted blocks in display order. ``menu`` merges link and account buttons into one row."""
-    if not menu:
-        return [block for name in order for block in admitted.get(name, ())]
-    links, accounts = (
-        [b for row in admitted.get(name, ()) if row["type"] == ACTION_ROW for b in row["components"]]
-        for name in ("links", "connections")
-    )
+def _arrange(layout: EmbedLayout, admitted: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """Admitted blocks in display order. The overflow menu puts links and accounts into one row."""
+    if not layout.overflow_menu:
+        return [block for name in layout.modules for block in admitted.get(name, ())]
+    accounts = admitted.get("connections", [])
+    links = [b for row in admitted.get("links", ()) for b in row["components"]]
+    buttons = [b for row in accounts if row["type"] == ACTION_ROW for b in row["components"]]
+    items = [i for m in accounts if m["type"] == OVERFLOW_MENU for g in m["groups"] for i in g["components"]]
     home = "links" if links else "connections"
     blocks: list[dict[str, Any]] = []
-    for name in order:
-        rows_merged = name in ("links", "connections")
-        blocks += [b for b in admitted.get(name, ()) if not (rows_merged and b["type"] == ACTION_ROW)]
-        if name == home and (links or accounts):
-            blocks.append(_menu_row(links, accounts))
+    for name in layout.modules:
+        if name not in ("links", "connections"):
+            blocks += admitted.get(name, ())
+            continue
+        blocks += [b for b in admitted.get(name, ()) if b["type"] == TEXT_DISPLAY]  # accounts without a URL
+        if name == home and (links or buttons):
+            blocks.append(_menu_row(links, buttons, items))
     return blocks
 
 
@@ -660,7 +674,7 @@ def _pack(
             continue
         for index, option in enumerate(variants[key]):
             admitted[key] = option
-            blocks = _arrange(order, admitted, menu=layout.overflow_menu)
+            blocks = _arrange(layout, admitted)
             root: dict[str, Any] = {"type": CONTAINER, "components": blocks}
             if color is not None:
                 root["accent_color"] = color & 0xFFFFFF
